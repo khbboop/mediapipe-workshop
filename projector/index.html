@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Embedding Projector – 3D</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; font-family: Roboto, "Helvetica Neue", Arial, sans-serif; color: #333; background: #fff; overflow: hidden; }
+  #app { display: flex; height: 100vh; }
+  /* ---------- left panel ---------- */
+  #left { width: 250px; flex: none; border-right: 1px solid #ddd; display: flex; flex-direction: column; font-size: 12px; }
+  .ttl { font-size: 11px; font-weight: 500; letter-spacing: .5px; padding: 10px 12px 4px; color: #555; }
+  .field { padding: 4px 12px 6px; }
+  .field .lbl { font-size: 10px; color: #888; }
+  .select { display: flex; justify-content: space-between; border-bottom: 1px solid #999; padding: 3px 0; font-size: 13px; }
+  .select::after { content: "▾"; color: #666; }
+  #legend { padding: 2px 12px 8px; overflow-y: auto; }
+  .lg { display: flex; align-items: center; gap: 8px; padding: 2px 4px; cursor: pointer; border-radius: 2px; user-select: none; }
+  .lg:hover { background: #f0f0f0; }
+  .lg .sw { width: 11px; height: 11px; flex: none; }
+  .lg .nm { flex: 1; }
+  .lg .ct { font-size: 11px; }
+  .lg.dim { opacity: .35; }
+  .lg.on { background: #e8eef8; }
+  .tabs { display: flex; border-top: 1px solid #ddd; border-bottom: 1px solid #ddd; margin-top: auto; }
+  .tabs div { flex: 1; text-align: center; padding: 8px 0; font-size: 12px; color: #777; }
+  .tabs .act { color: #333; border-bottom: 2px solid #ff6f00; font-weight: 500; }
+  .ctl { padding: 6px 12px; display: flex; align-items: center; gap: 8px; }
+  .ctl span.k { width: 72px; }
+  .ctl input[type=range] { flex: 1; accent-color: #3f51b5; }
+  .toggle { display: flex; align-items: center; gap: 6px; }
+  .toggle .tr { width: 28px; height: 12px; border-radius: 6px; background: #f8bbd0; position: relative; cursor: pointer; }
+  .toggle .tr::after { content: ""; position: absolute; right: -2px; top: -3px; width: 18px; height: 18px; border-radius: 50%; background: #e91e63; box-shadow: 0 1px 3px rgba(0,0,0,.4); transition: right .15s; }
+  .toggle .tr.off { background: #ccc; } .toggle .tr.off::after { right: 12px; background: #fafafa; }
+  .btns { display: flex; gap: 8px; padding: 6px 12px; }
+  .btn { background: #e0e0e0; border: none; padding: 7px 12px; font-size: 12px; border-radius: 2px; cursor: pointer; color: #333; }
+  .btn:hover { background: #d4d4d4; }
+  #iter { padding: 6px 12px; }
+  .link { padding: 4px 12px 12px; color: #1a73e8; text-decoration: underline; cursor: pointer; }
+  /* ---------- center ---------- */
+  #center { flex: 1; position: relative; min-width: 0; }
+  #bar { position: absolute; top: 0; left: 0; right: 0; height: 30px; display: flex; align-items: center; gap: 14px; padding: 0 14px; font-size: 12px; color: #555; z-index: 2; pointer-events: none; }
+  #bar .ic { width: 16px; height: 16px; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; border: 1px solid #777; border-radius: 2px; }
+  #bar .ic.fill { background: #333; color: #fff; border-color: #333; font-weight: 700; }
+  #home { position: absolute; top: 12px; right: 18px; width: 30px; height: 30px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.3); display: flex; align-items: center; justify-content: center; cursor: pointer; z-index: 2; font-size: 15px; }
+  #help { position: absolute; top: 38px; left: 14px; width: 16px; height: 16px; border: 1.5px solid #555; border-radius: 50%; font-size: 11px; display: flex; align-items: center; justify-content: center; z-index: 2; font-weight: 700; }
+  canvas { display: block; width: 100%; height: 100%; cursor: grab; }
+  canvas.drag { cursor: grabbing; }
+  #tip { position: absolute; pointer-events: none; background: rgba(255,255,255,.95); border: 1px solid #ccc; padding: 3px 6px; font-size: 11px; display: none; z-index: 3; }
+  /* ---------- right panel ---------- */
+  #right { width: 250px; flex: none; border-left: 1px solid #ddd; display: flex; flex-direction: column; font-size: 12px; }
+  #right .btns { padding: 12px 10px 6px; gap: 6px; }
+  #right .btn { flex: 1; padding: 6px 4px; line-height: 1.25; }
+  .search { display: flex; gap: 8px; padding: 6px 10px; align-items: flex-end; }
+  .search .in { flex: 1; border-bottom: 1px solid #999; color: #999; padding: 3px 0; }
+  .search .by { width: 70px; }
+  #sel { padding: 6px 12px; color: #666; overflow-y: auto; flex: 1; }
+  #bm { border-top: 1px solid #ddd; padding: 10px 12px; font-weight: 500; display: flex; justify-content: space-between; }
+  @media (max-width: 820px) { #right { display: none; } #left { width: 200px; } }
+  @media (max-width: 560px) { #left { display: none; } }
+</style>
+</head>
+<body>
+<div id="app">
+  <!-- LEFT -->
+  <div id="left">
+    <div class="ttl">DATA</div>
+    <div class="field"><div class="lbl">5 tensors found</div><div class="select">Mnist with images 10K</div></div>
+    <div class="field"><div class="lbl">Color by</div><div class="select">label</div></div>
+    <div id="legend"></div>
+    <div class="tabs"><div class="act">T-SNE</div><div>PCA</div><div>CUSTOM</div></div>
+    <div class="ctl"><span class="k">Dimension</span><span class="toggle">2D <span class="tr" id="dimT"></span> 3D</span></div>
+    <div class="ctl"><span class="k">Perplexity ⓘ</span><input type="range" min="2" max="100" value="25" id="perp"><span id="perpV">25</span></div>
+    <div class="ctl"><span class="k">Learning rate</span><input type="range" min="1" max="20" value="10" id="lr"><span id="lrV">10</span></div>
+    <div class="btns"><button class="btn" id="rerun">Re-run</button><button class="btn" id="stop">Stop</button></div>
+    <div id="iter">Iteration: 0</div>
+    <div class="link">How to use t-SNE effectively.</div>
+  </div>
+
+  <!-- CENTER -->
+  <div id="center">
+    <div id="bar"><span class="ic">▭</span><span class="ic">◐</span><span class="ic fill">A</span><span id="stats">Points: 10000 | Dimension: 784</span></div>
+    <div id="help">?</div>
+    <div id="home" title="Reset view">⌂</div>
+    <canvas id="cv"></canvas>
+    <div id="tip"></div>
+  </div>
+
+  <!-- RIGHT -->
+  <div id="right">
+    <div class="btns"><button class="btn" id="showAll">Show All Data</button><button class="btn" id="isolate">Isolate 0 points</button><button class="btn" id="clear">Clear selection</button></div>
+    <div class="search"><div class="in">Search</div><div class="by"><div class="lbl" style="font-size:10px;color:#888">by</div><div class="select">label</div></div></div>
+    <div id="sel"></div>
+    <div id="bm"><span>BOOKMARKS (0) ⓘ</span><span>▴</span></div>
+  </div>
+</div>
+
+<script>
+(() => {
+  // ---------------- data ----------------
+  const LABELS = [
+    { name: '0', color: '#6f9bd6', count: 980 },
+    { name: '1', color: '#f3a35f', count: 1135 },
+    { name: '2', color: '#ea7f78', count: 1032 },
+    { name: '3', color: '#bdbdbd', count: 1010 },
+    { name: '4', color: '#e58ad8', count: 982 },
+    { name: '5', color: '#a9a9a9', count: 892 },
+    { name: '6', color: '#2bbccb', count: 958 },
+    { name: '7', color: '#b9a8dc', count: 1028 },
+    { name: '8', color: '#4caf50', count: 974 },
+    { name: '9', color: '#cfc05a', count: 1009 },
+  ];
+  const CENTER = 8;                   // green label sits in the middle
+  const GRAY = '#d4d4d4';
+  let rnd = (() => { let s = 1234567; return () => ((s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff); })();
+  const gauss = () => { let u = 0, v = 0; while (!u) u = rnd(); while (!v) v = rnd(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
+
+  const N = LABELS.reduce((a, l) => a + l.count, 0);
+  const X = new Float32Array(N), Y = new Float32Array(N), Z = new Float32Array(N);
+  const TX = new Float32Array(N), TY = new Float32Array(N), TZ = new Float32Array(N); // targets
+  const L = new Uint8Array(N);
+
+  // cluster directions on the sphere (fibonacci) for the 9 outer labels
+  const outer = LABELS.map((_, i) => i).filter(i => i !== CENTER);
+  const dirs = {};
+  outer.forEach((lab, k) => {
+    const y = 1 - (k + 0.5) / outer.length * 2, r = Math.sqrt(1 - y * y), th = k * 2.399963;
+    dirs[lab] = [Math.cos(th) * r, y * 0.85, Math.sin(th) * r];
+  });
+
+  function genLayout(seed) {
+    rnd = (() => { let s = seed; return () => ((s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff); })();
+    let p = 0;
+    LABELS.forEach((lab, li) => {
+      for (let j = 0; j < lab.count; j++, p++) {
+        L[p] = li;
+        let x, y, z;
+        if (li === CENTER) {
+          // dense core + a few filaments reaching outwards
+          if (rnd() < 0.82) { const r = 0.32 * Math.cbrt(rnd()); const a = [gauss(), gauss(), gauss()]; const m = Math.hypot(...a); x = a[0] / m * r; y = a[1] / m * r; z = a[2] / m * r; }
+          else { const d = dirs[outer[(rnd() * outer.length) | 0]]; const t = 0.25 + rnd() * 0.55; x = d[0] * t + gauss() * .04; y = d[1] * t + gauss() * .04; z = d[2] * t + gauss() * .04; }
+        } else if (rnd() < 0.05) {
+          // stray points scattered through the ball (like t-SNE noise)
+          const a = [gauss(), gauss(), gauss()], m = Math.hypot(...a), r = 0.3 + 0.75 * Math.cbrt(rnd());
+          x = a[0] / m * r; y = a[1] / m * r; z = a[2] / m * r;
+        } else {
+          const d = dirs[li];
+          let a = [d[0] + gauss() * .33, d[1] + gauss() * .33, d[2] + gauss() * .33];
+          const m = Math.hypot(...a), r = 0.5 + 0.55 * Math.pow(rnd(), 0.6);
+          x = a[0] / m * r; y = a[1] / m * r; z = a[2] / m * r;
+        }
+        TX[p] = x; TY[p] = y; TZ[p] = z;
+      }
+    });
+  }
+  genLayout(1234567);
+  // start from random noise and "converge" like t-SNE
+  for (let i = 0; i < N; i++) { X[i] = (Math.random() - .5) * .2; Y[i] = (Math.random() - .5) * .2; Z[i] = (Math.random() - .5) * .2; }
+
+  // threads: green point -> point of another colour
+  let threads = [];
+  function genThreads() {
+    threads = [];
+    const greens = [], byLab = LABELS.map(() => []);
+    for (let i = 0; i < N; i++) (L[i] === CENTER ? greens : byLab[L[i]]).push(i);
+    // sort greens by distance from origin so threads start in the core
+    greens.sort((a, b) => (TX[a] ** 2 + TY[a] ** 2 + TZ[a] ** 2) - (TX[b] ** 2 + TY[b] ** 2 + TZ[b] ** 2));
+    const core = greens.slice(0, 300);
+    outer.forEach(lab => {
+      const pts = byLab[lab];
+      for (let k = 0; k < 60; k++) threads.push([core[(Math.random() * core.length) | 0], pts[(Math.random() * pts.length) | 0], lab]);
+    });
+  }
+  genThreads();
+
+  // ---------------- sprites ----------------
+  const SPR = 48;
+  function makeSprite(color) {
+    const c = document.createElement('canvas'); c.width = c.height = SPR;
+    const g = c.getContext('2d');
+    g.fillStyle = color; g.fillRect(0, 0, SPR, SPR);
+    g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = 3; g.strokeRect(1.5, 1.5, SPR - 3, SPR - 3);
+    g.fillStyle = 'rgba(25,25,25,.85)'; g.font = `bold ${SPR * 0.72}px Arial, sans-serif`;
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('?', SPR / 2, SPR / 2 + 2);
+    return c;
+  }
+  const sprites = LABELS.map(l => makeSprite(l.color));
+  const graySprite = makeSprite(GRAY);
+
+  // ---------------- view state ----------------
+  const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+  let W = 0, H = 0, DPR = 1;
+  let yaw = 0.4, pitch = -0.25, zoom = 1, panX = 0, panY = 0;
+  let autoRotate = true, selected = -1, hoverIdx = -1;
+  let is3D = true, running = true, iter = 0;
+
+  function resize() {
+    DPR = window.devicePixelRatio || 1;
+    W = cv.clientWidth; H = cv.clientHeight;
+    cv.width = W * DPR; cv.height = H * DPR;
+  }
+  window.addEventListener('resize', resize); resize();
+
+  const SX = new Float32Array(N), SY = new Float32Array(N), SZ = new Float32Array(N), SS = new Float32Array(N);
+  const order = new Uint32Array(N).map((_, i) => i);
+  const CAM = 3.2;
+
+  function project() {
+    const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+    const base = Math.min(W, H) * 0.42 * zoom;
+    for (let i = 0; i < N; i++) {
+      const z0 = is3D ? Z[i] : 0;
+      const x1 = X[i] * cy + z0 * sy, z1 = -X[i] * sy + z0 * cy;
+      const y2 = Y[i] * cp - z1 * sp, z2 = Y[i] * sp + z1 * cp;
+      const f = CAM / (CAM - z2);
+      SX[i] = W / 2 + panX + x1 * base * f;
+      SY[i] = H / 2 + panY - y2 * base * f;
+      SZ[i] = z2; SS[i] = f;
+    }
+  }
+  const isActive = i => selected < 0 || L[i] === selected || L[i] === CENTER;
+
+  function draw() {
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    project();
+    order.sort((a, b) => SZ[a] - SZ[b]);
+    const tile = Math.max(3, Math.min(40, 9.5 * Math.sqrt(zoom)));
+    // back half of points
+    const half = order.findIndex(i => SZ[i] > -0.2);
+    drawPoints(0, half < 0 ? N : half, tile);
+    drawThreads();
+    drawPoints(half < 0 ? N : half, N, tile);
+    if (hoverIdx >= 0) {
+      const s = tile * SS[hoverIdx] * 1.8;
+      ctx.globalAlpha = 1;
+      ctx.drawImage(sprites[L[hoverIdx]], SX[hoverIdx] - s / 2, SY[hoverIdx] - s / 2, s, s);
+      ctx.strokeStyle = '#333'; ctx.lineWidth = 1; ctx.strokeRect(SX[hoverIdx] - s / 2, SY[hoverIdx] - s / 2, s, s);
+    }
+  }
+  function drawPoints(a, b, tile) {
+    for (let k = a; k < b; k++) {
+      const i = order[k];
+      const act = isActive(i);
+      const s = tile * SS[i];
+      const depthA = 0.55 + 0.45 * Math.min(1, Math.max(0, (SZ[i] + 1.1) / 2.2));
+      ctx.globalAlpha = act ? depthA : depthA * 0.55;
+      ctx.drawImage(act ? sprites[L[i]] : graySprite, SX[i] - s / 2, SY[i] - s / 2, s, s);
+    }
+    ctx.globalAlpha = 1;
+  }
+  function drawThreads() {
+    ctx.lineWidth = 0.8;
+    for (const [g, o, lab] of threads) {
+      if (selected >= 0 && lab !== selected) continue;
+      ctx.strokeStyle = LABELS[lab].color;
+      ctx.globalAlpha = selected >= 0 ? 0.85 : 0.45;
+      ctx.beginPath(); ctx.moveTo(SX[g], SY[g]); ctx.lineTo(SX[o], SY[o]); ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // ---------------- animation ----------------
+  const iterEl = document.getElementById('iter');
+  function step() {
+    if (running && iter < 1000) {
+      const k = iter < 60 ? 0.02 : 0.06;
+      for (let i = 0; i < N; i++) { X[i] += (TX[i] - X[i]) * k; Y[i] += (TY[i] - Y[i]) * k; Z[i] += (TZ[i] - Z[i]) * k; }
+      iter++; iterEl.textContent = 'Iteration: ' + iter;
+    }
+    if (autoRotate && !dragging) yaw += 0.0035;
+    draw();
+    requestAnimationFrame(step);
+  }
+
+  // ---------------- legend & selection ----------------
+  const legendEl = document.getElementById('legend');
+  LABELS.forEach((l, i) => {
+    const d = document.createElement('div'); d.className = 'lg'; d.dataset.i = i;
+    d.innerHTML = `<span class="sw" style="background:${l.color}"></span><span class="nm">${l.name}</span><span class="ct" style="color:${l.color}">${l.count}</span>`;
+    d.onclick = () => select(selected === i ? -1 : i);
+    legendEl.appendChild(d);
+  });
+  const selEl = document.getElementById('sel'), isoBtn = document.getElementById('isolate');
+  function select(i) {
+    if (i === CENTER) i = -1;          // green is always kept
+    selected = i;
+    legendEl.querySelectorAll('.lg').forEach(el => {
+      const j = +el.dataset.i;
+      el.classList.toggle('on', j === i);
+      el.classList.toggle('dim', i >= 0 && j !== i && j !== CENTER);
+    });
+    if (i < 0) { selEl.textContent = ''; isoBtn.textContent = 'Isolate 0 points'; return; }
+    const n = LABELS[i].count + LABELS[CENTER].count;
+    isoBtn.textContent = `Isolate ${n} points`;
+    selEl.innerHTML = `<b>label ${LABELS[i].name}</b> + <b>label ${LABELS[CENTER].name}</b><br>${n} points selected`;
+  }
+  document.getElementById('clear').onclick = () => select(-1);
+  document.getElementById('showAll').onclick = () => select(-1);
+  isoBtn.onclick = () => {};
+  document.getElementById('home').onclick = () => { yaw = 0.4; pitch = -0.25; zoom = 1; panX = panY = 0; autoRotate = true; };
+  document.getElementById('rerun').onclick = () => {
+    for (let i = 0; i < N; i++) { X[i] = (Math.random() - .5) * .2; Y[i] = (Math.random() - .5) * .2; Z[i] = (Math.random() - .5) * .2; }
+    genLayout((Math.random() * 1e9) | 0); genThreads(); iter = 0; running = true;
+  };
+  document.getElementById('stop').onclick = () => { running = false; };
+  const dimT = document.getElementById('dimT');
+  dimT.onclick = () => { is3D = !is3D; dimT.classList.toggle('off', !is3D); if (!is3D) { pitch = 0; yaw = 0; autoRotate = false; } else autoRotate = true; };
+  for (const id of ['perp', 'lr']) { const r = document.getElementById(id); r.oninput = () => document.getElementById(id + 'V').textContent = r.value; }
+
+  // ---------------- interaction ----------------
+  const tip = document.getElementById('tip');
+  let dragging = false, moved = false, lastX = 0, lastY = 0, btn = 0;
+  const pointers = new Map(); let pinchD = 0;
+
+  function pick(mx, my) {
+    let best = -1, bd = 1e9;
+    const tile = Math.max(3, Math.min(40, 9.5 * Math.sqrt(zoom)));
+    for (let k = N - 1; k >= 0; k--) {
+      const i = order[k]; const r = tile * SS[i] * 0.6;
+      const dx = SX[i] - mx, dy = SY[i] - my;
+      if (Math.abs(dx) < r && Math.abs(dy) < r) return i;
+      const d = dx * dx + dy * dy; if (d < bd) { bd = d; best = i; }
+    }
+    return bd < 36 ? best : -1;
+  }
+  cv.addEventListener('pointerdown', e => {
+    cv.setPointerCapture(e.pointerId);
+    pointers.set(e.pointerId, [e.offsetX, e.offsetY]);
+    if (pointers.size === 2) { const [a, b] = [...pointers.values()]; pinchD = Math.hypot(a[0] - b[0], a[1] - b[1]); }
+    dragging = true; moved = false; lastX = e.offsetX; lastY = e.offsetY; btn = e.button;
+    autoRotate = false; cv.classList.add('drag');
+  });
+  cv.addEventListener('pointermove', e => {
+    if (pointers.has(e.pointerId)) pointers.set(e.pointerId, [e.offsetX, e.offsetY]);
+    if (pointers.size === 2) {
+      const [a, b] = [...pointers.values()]; const d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+      if (pinchD) zoom = Math.min(30, Math.max(0.3, zoom * d / pinchD)); pinchD = d; moved = true; return;
+    }
+    if (dragging) {
+      const dx = e.offsetX - lastX, dy = e.offsetY - lastY;
+      if (Math.abs(dx) + Math.abs(dy) > 2) moved = true;
+      if (btn === 2 || e.shiftKey) { panX += dx; panY += dy; }
+      else if (is3D) { yaw += dx * 0.008; pitch = Math.max(-1.5, Math.min(1.5, pitch + dy * 0.008)); }
+      else { panX += dx; panY += dy; }
+      lastX = e.offsetX; lastY = e.offsetY;
+      tip.style.display = 'none'; hoverIdx = -1;
+      return;
+    }
+    hoverIdx = pick(e.offsetX, e.offsetY);
+    if (hoverIdx >= 0) {
+      tip.style.display = 'block';
+      tip.style.left = (e.offsetX + 12) + 'px'; tip.style.top = (e.offsetY + 12) + 'px';
+      tip.innerHTML = `<b>${hoverIdx}</b> · label <span style="color:${LABELS[L[hoverIdx]].color}">■</span> ${LABELS[L[hoverIdx]].name}`;
+    } else tip.style.display = 'none';
+  });
+  const up = e => {
+    pointers.delete(e.pointerId); if (pointers.size < 2) pinchD = 0;
+    if (!dragging) return;
+    dragging = false; cv.classList.remove('drag');
+    if (!moved && btn === 0) {
+      const i = pick(e.offsetX, e.offsetY);
+      select(i < 0 ? -1 : (L[i] === selected ? -1 : L[i]));
+    }
+  };
+  cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+  cv.addEventListener('pointerleave', () => { hoverIdx = -1; tip.style.display = 'none'; });
+  cv.addEventListener('contextmenu', e => e.preventDefault());
+  cv.addEventListener('wheel', e => {
+    e.preventDefault();
+    const f = Math.exp(-e.deltaY * 0.0015), nz = Math.min(30, Math.max(0.3, zoom * f));
+    // zoom toward cursor
+    const k = nz / zoom;
+    panX = (panX + W / 2 - e.offsetX) * k - (W / 2 - e.offsetX);
+    panY = (panY + H / 2 - e.offsetY) * k - (H / 2 - e.offsetY);
+    zoom = nz;
+  }, { passive: false });
+  cv.addEventListener('dblclick', () => { autoRotate = !autoRotate; });
+
+  requestAnimationFrame(step);
+})();
+</script>
+</body>
+</html>

@@ -138,25 +138,34 @@
 
   function genLayout(seed) {
     rnd = (() => { let s = seed; return () => ((s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff); })();
+    // each outer label is 2-4 separate lobes near the sphere surface, so there are gaps between groups
+    const lobes = {};
+    outer.forEach(li => {
+      const d = dirs[li], n = 2 + ((rnd() * 3) | 0), R = 0.88 + rnd() * 0.14;
+      lobes[li] = Array.from({ length: n }, (_, k) => {
+        const c = [d[0] * R + gauss() * .17, d[1] * R + gauss() * .17, d[2] * R + gauss() * .17];
+        return { c, w: k === 0 ? 2 : 0.6 + rnd() };        // first lobe is the main body
+      });
+    });
     let p = 0;
     LABELS.forEach((lab, li) => {
+      const sg = 0.06 + 0.09 * Math.sqrt(lab.count / 2300);   // bigger groups are bigger blobs
       for (let j = 0; j < lab.count; j++, p++) {
         L[p] = li;
         let x, y, z;
         if (li === CENTER) {
-          // dense core + a few filaments reaching outwards
-          if (rnd() < 0.82) { const r = 0.32 * Math.cbrt(rnd()); const a = [gauss(), gauss(), gauss()]; const m = Math.hypot(...a); x = a[0] / m * r; y = a[1] / m * r; z = a[2] / m * r; }
-          else { const d = dirs[outer[(rnd() * outer.length) | 0]]; const t = 0.25 + rnd() * 0.55; x = d[0] * t + gauss() * .04; y = d[1] * t + gauss() * .04; z = d[2] * t + gauss() * .04; }
-        } else if (rnd() < 0.05) {
-          // stray points scattered through the ball (like t-SNE noise)
-          const a = [gauss(), gauss(), gauss()], m = Math.hypot(...a), r = 0.3 + 0.75 * Math.cbrt(rnd());
+          // compact core; its links to the other groups are drawn as lines, not tiles
+          x = gauss() * .11; y = gauss() * .11; z = gauss() * .11;
+        } else if (rnd() < 0.02) {
+          // a few strays scattered through the ball (like t-SNE noise)
+          const a = [gauss(), gauss(), gauss()], m = Math.hypot(...a), r = 0.3 + 0.7 * Math.cbrt(rnd());
           x = a[0] / m * r; y = a[1] / m * r; z = a[2] / m * r;
         } else {
-          const d = dirs[li];
-          const sg = 0.16 + 0.32 * Math.sqrt(lab.count / 2300);   // bigger groups cover more of the sphere
-          let a = [d[0] + gauss() * sg, d[1] + gauss() * sg, d[2] + gauss() * sg];
-          const m = Math.hypot(...a), r = 0.5 + 0.55 * Math.pow(rnd(), 0.6);
-          x = a[0] / m * r; y = a[1] / m * r; z = a[2] / m * r;
+          const ls = lobes[li], tot = ls.reduce((t, l) => t + l.w, 0);
+          let u = rnd() * tot, l = ls[0];
+          for (const c of ls) { if ((u -= c.w) <= 0) { l = c; break; } }
+          const k = l === ls[0] ? 1 : 0.7;
+          x = l.c[0] + gauss() * sg * k; y = l.c[1] + gauss() * sg * k; z = l.c[2] + gauss() * sg * k;
         }
         TX[p] = x; TY[p] = y; TZ[p] = z;
       }
@@ -202,7 +211,7 @@
   let autoRotate = true, selected = -1, hoverIdx = -1;
   let is3D = true, running = true, iter = 0;
   const CAM = 3.2, NEAR = 0.04, FAR = 30, TILE = 9.5;
-  const focal = () => Math.min(W, H) * 0.42 * CAM;
+  const focal = () => Math.min(W, H) * 0.38 * CAM;
 
   function resize() {
     // phones have DPR 3: rendering at 2 looks the same and costs half the pixels
@@ -378,7 +387,7 @@
     gl.uniform1f(P.u.uPass, 1); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, N);
     // threads (blended, hidden behind tiles that are in front of them)
     gl.useProgram(Ln.p); setCommon(Ln, R);
-    gl.uniform1f(Ln.u.uAlpha, selected >= 0 ? 0.85 : 0.45);
+    gl.uniform1f(Ln.u.uAlpha, selected >= 0 ? 0.9 : 0.6);
     gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
     gl.bindVertexArray(vaoLn); gl.drawArrays(gl.LINES, 0, lnCount);
     gl.depthMask(true); gl.bindVertexArray(null);

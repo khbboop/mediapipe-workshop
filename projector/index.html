@@ -152,13 +152,13 @@
             // compact core; its links to the other groups are drawn as lines
             x = gauss() * .13; y = gauss() * .13; z = gauss() * .13;
           } else if (rnd() < 0.02) {
-            const a = [gauss(), gauss(), gauss()], m = Math.hypot(...a), r = 0.3 + 0.7 * Math.cbrt(rnd());
+            const a = [gauss(), gauss(), gauss()], m = Math.hypot(...a), r = 0.85 + 0.35 * rnd();   // strays float just off the surface
             x = a[0] / m * r; y = a[1] / m * r; z = a[2] / m * r;
           } else {
-            // a thick shell: the group's patch of the sphere surface
+            // a thin shell: the group's patch of the sphere surface (inside stays hollow)
             const d = dirs[li];
             const a = [d[0] + gauss() * sg, d[1] + gauss() * sg, d[2] + gauss() * sg];
-            const m = Math.hypot(...a), r = 0.62 + 0.4 * Math.pow(rnd(), 0.7);
+            const m = Math.hypot(...a), r = 0.9 + 0.08 * rnd() + gauss() * 0.015;
             x = a[0] / m * r; y = a[1] / m * r; z = a[2] / m * r;
           }
         } while (li !== CENTER && bitten(x, y, z));

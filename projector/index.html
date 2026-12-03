@@ -100,16 +100,16 @@
 (() => {
   // ---------------- data ----------------
   const LABELS = [
-    { name: '0', color: '#6f9bd6', count: 980 },
-    { name: '1', color: '#f3a35f', count: 1135 },
-    { name: '2', color: '#ea7f78', count: 1032 },
-    { name: '3', color: '#bdbdbd', count: 1010 },
-    { name: '4', color: '#e58ad8', count: 982 },
-    { name: '5', color: '#a9a9a9', count: 892 },
-    { name: '6', color: '#2bbccb', count: 958 },
-    { name: '7', color: '#b9a8dc', count: 1028 },
-    { name: '8', color: '#4caf50', count: 974 },
-    { name: '9', color: '#cfc05a', count: 1009 },
+    { name: '0', color: '#6f9bd6', count: 1500 },
+    { name: '1', color: '#f3a35f', count: 420 },
+    { name: '2', color: '#ea7f78', count: 1250 },
+    { name: '3', color: '#bdbdbd', count: 2300 },
+    { name: '4', color: '#e58ad8', count: 180 },
+    { name: '5', color: '#a9a9a9', count: 1350 },
+    { name: '6', color: '#2bbccb', count: 900 },
+    { name: '7', color: '#b9a8dc', count: 600 },
+    { name: '8', color: '#4caf50', count: 1400 },
+    { name: '9', color: '#cfc05a', count: 100 },
   ];
   const CENTER = 8;                   // green label sits in the middle
   const GRAY = '#d4d4d4';
@@ -122,7 +122,7 @@
   const L = new Uint8Array(N);
 
   // cluster directions on the sphere (fibonacci) for the 9 outer labels
-  const outer = LABELS.map((_, i) => i).filter(i => i !== CENTER);
+  const outer = LABELS.map((_, i) => i).filter(i => i !== CENTER).sort((a, b) => LABELS[b].count - LABELS[a].count);
   const dirs = {};
   outer.forEach((lab, k) => {
     const y = 1 - (k + 0.5) / outer.length * 2, r = Math.sqrt(1 - y * y), th = k * 2.399963;
@@ -146,7 +146,8 @@
           x = a[0] / m * r; y = a[1] / m * r; z = a[2] / m * r;
         } else {
           const d = dirs[li];
-          let a = [d[0] + gauss() * .33, d[1] + gauss() * .33, d[2] + gauss() * .33];
+          const sg = 0.16 + 0.32 * Math.sqrt(lab.count / 2300);   // bigger groups cover more of the sphere
+          let a = [d[0] + gauss() * sg, d[1] + gauss() * sg, d[2] + gauss() * sg];
           const m = Math.hypot(...a), r = 0.5 + 0.55 * Math.pow(rnd(), 0.6);
           x = a[0] / m * r; y = a[1] / m * r; z = a[2] / m * r;
         }
@@ -169,7 +170,8 @@
     const core = greens.slice(0, 300);
     outer.forEach(lab => {
       const pts = byLab[lab];
-      for (let k = 0; k < 60; k++) threads.push([core[(Math.random() * core.length) | 0], pts[(Math.random() * pts.length) | 0], lab]);
+      const nT = Math.max(6, Math.round(pts.length / 22));
+      for (let k = 0; k < nT; k++) threads.push([core[(Math.random() * core.length) | 0], pts[(Math.random() * pts.length) | 0], lab]);
     });
   }
   genThreads();
@@ -191,7 +193,7 @@
   // ---------------- view state ----------------
   const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
   let W = 0, H = 0, DPR = 1;
-  let yaw = 0.4, pitch = -0.25, zoom = 1, panX = 0, panY = 0;
+  let yaw = 0.4, pitch = -0.25, camX = 0, camY = 0, camD = 3.2;   // camera sits at (camX, camY, camD) in view space
   let autoRotate = true, selected = -1, hoverIdx = -1;
   let is3D = true, running = true, iter = 0;
 
@@ -204,19 +206,21 @@
 
   const SX = new Float32Array(N), SY = new Float32Array(N), SZ = new Float32Array(N), SS = new Float32Array(N);
   const order = new Uint32Array(N).map((_, i) => i);
-  const CAM = 3.2;
+  const CAM = 3.2, NEAR = 0.04;
+  const focal = () => Math.min(W, H) * 0.42 * CAM;
 
   function project() {
     const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
-    const base = Math.min(W, H) * 0.42 * zoom;
+    const F = focal();
     for (let i = 0; i < N; i++) {
       const z0 = is3D ? Z[i] : 0;
       const x1 = X[i] * cy + z0 * sy, z1 = -X[i] * sy + z0 * cy;
       const y2 = Y[i] * cp - z1 * sp, z2 = Y[i] * sp + z1 * cp;
-      const f = CAM / (CAM - z2);
-      SX[i] = W / 2 + panX + x1 * base * f;
-      SY[i] = H / 2 + panY - y2 * base * f;
-      SZ[i] = z2; SS[i] = f;
+      const vz = camD - z2;                       // distance in front of the camera
+      if (vz < NEAR) { SS[i] = 0; SZ[i] = -1e9; continue; }   // behind us: culled
+      SX[i] = W / 2 + F * (x1 - camX) / vz;
+      SY[i] = H / 2 - F * (y2 - camY) / vz;
+      SZ[i] = -vz; SS[i] = CAM / vz;
     }
   }
   const isActive = i => selected < 0 || L[i] === selected || L[i] === CENTER;
@@ -226,14 +230,14 @@
     ctx.clearRect(0, 0, W, H);
     project();
     order.sort((a, b) => SZ[a] - SZ[b]);
-    const tile = Math.max(3, Math.min(40, 9.5 * Math.sqrt(zoom)));
-    // back half of points
-    const half = order.findIndex(i => SZ[i] > -0.2);
+    const tile = 9.5;
+    // far half of points, then threads, then near half
+    let half = order.findIndex(i => SZ[i] > -(camD + 0.2));
     drawPoints(0, half < 0 ? N : half, tile);
     drawThreads();
     drawPoints(half < 0 ? N : half, N, tile);
     if (hoverIdx >= 0) {
-      const s = tile * SS[hoverIdx] * 1.8;
+      const s = Math.min(tile * SS[hoverIdx], 900) * 1.4;
       ctx.globalAlpha = 1;
       ctx.drawImage(sprites[L[hoverIdx]], SX[hoverIdx] - s / 2, SY[hoverIdx] - s / 2, s, s);
       ctx.strokeStyle = '#333'; ctx.lineWidth = 1; ctx.strokeRect(SX[hoverIdx] - s / 2, SY[hoverIdx] - s / 2, s, s);
@@ -243,8 +247,12 @@
     for (let k = a; k < b; k++) {
       const i = order[k];
       const act = isActive(i);
-      const s = tile * SS[i];
-      const depthA = 0.55 + 0.45 * Math.min(1, Math.max(0, (SZ[i] + 1.1) / 2.2));
+      if (!SS[i]) continue;
+      const s = Math.min(tile * SS[i], 900);
+      const vz = -SZ[i];
+      if (SX[i] < -s || SY[i] < -s || SX[i] > W + s || SY[i] > H + s) continue;
+      // fade with distance (fog) and fade out right before passing through the camera
+      let depthA = Math.max(0.25, Math.min(1, 1.25 - (vz - 1) * 0.22)) * Math.min(1, (vz - NEAR) / 0.25);
       ctx.globalAlpha = act ? depthA : depthA * 0.55;
       ctx.drawImage(act ? sprites[L[i]] : graySprite, SX[i] - s / 2, SY[i] - s / 2, s, s);
     }
@@ -254,6 +262,7 @@
     ctx.lineWidth = 0.8;
     for (const [g, o, lab] of threads) {
       if (selected >= 0 && lab !== selected) continue;
+      if (!SS[g] || !SS[o]) continue;
       ctx.strokeStyle = LABELS[lab].color;
       ctx.globalAlpha = selected >= 0 ? 0.85 : 0.45;
       ctx.beginPath(); ctx.moveTo(SX[g], SY[g]); ctx.lineTo(SX[o], SY[o]); ctx.stroke();
@@ -299,7 +308,7 @@
   document.getElementById('clear').onclick = () => select(-1);
   document.getElementById('showAll').onclick = () => select(-1);
   isoBtn.onclick = () => {};
-  document.getElementById('home').onclick = () => { yaw = 0.4; pitch = -0.25; zoom = 1; panX = panY = 0; autoRotate = true; };
+  document.getElementById('home').onclick = () => { yaw = 0.4; pitch = -0.25; camX = camY = 0; camD = CAM; autoRotate = true; };
   document.getElementById('rerun').onclick = () => {
     for (let i = 0; i < N; i++) { X[i] = (Math.random() - .5) * .2; Y[i] = (Math.random() - .5) * .2; Z[i] = (Math.random() - .5) * .2; }
     genLayout((Math.random() * 1e9) | 0); genThreads(); iter = 0; running = true;
@@ -316,9 +325,8 @@
 
   function pick(mx, my) {
     let best = -1, bd = 1e9;
-    const tile = Math.max(3, Math.min(40, 9.5 * Math.sqrt(zoom)));
     for (let k = N - 1; k >= 0; k--) {
-      const i = order[k]; const r = tile * SS[i] * 0.6;
+      const i = order[k]; if (!SS[i]) continue; const r = Math.min(9.5 * SS[i], 900) * 0.5;
       const dx = SX[i] - mx, dy = SY[i] - my;
       if (Math.abs(dx) < r && Math.abs(dy) < r) return i;
       const d = dx * dx + dy * dy; if (d < bd) { bd = d; best = i; }
@@ -336,14 +344,14 @@
     if (pointers.has(e.pointerId)) pointers.set(e.pointerId, [e.offsetX, e.offsetY]);
     if (pointers.size === 2) {
       const [a, b] = [...pointers.values()]; const d = Math.hypot(a[0] - b[0], a[1] - b[1]);
-      if (pinchD) zoom = Math.min(30, Math.max(0.3, zoom * d / pinchD)); pinchD = d; moved = true; return;
+      if (pinchD) fly((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (d - pinchD) * 0.006); pinchD = d; moved = true; return;
     }
     if (dragging) {
       const dx = e.offsetX - lastX, dy = e.offsetY - lastY;
       if (Math.abs(dx) + Math.abs(dy) > 2) moved = true;
-      if (btn === 2 || e.shiftKey) { panX += dx; panY += dy; }
+      if (btn === 2 || e.shiftKey) { const k = Math.max(0.3, camD) / focal(); camX -= dx * k; camY += dy * k; }
       else if (is3D) { yaw += dx * 0.008; pitch = Math.max(-1.5, Math.min(1.5, pitch + dy * 0.008)); }
-      else { panX += dx; panY += dy; }
+      else { const k = Math.max(0.3, camD) / focal(); camX -= dx * k; camY += dy * k; }
       lastX = e.offsetX; lastY = e.offsetY;
       tip.style.display = 'none'; hoverIdx = -1;
       return;
@@ -369,13 +377,21 @@
   cv.addEventListener('contextmenu', e => e.preventDefault());
   cv.addEventListener('wheel', e => {
     e.preventDefault();
-    const f = Math.exp(-e.deltaY * 0.0015), nz = Math.min(30, Math.max(0.3, zoom * f));
-    // zoom toward cursor
-    const k = nz / zoom;
-    panX = (panX + W / 2 - e.offsetX) * k - (W / 2 - e.offsetX);
-    panY = (panY + H / 2 - e.offsetY) * k - (H / 2 - e.offsetY);
-    zoom = nz;
+    // slower the deeper we are, so flying through the inside stays controllable
+    const d = Math.max(-0.5, Math.min(0.5, -e.deltaY * 0.0007 * Math.max(0.35, camD + 0.9)));
+    fly(e.offsetX, e.offsetY, d);
   }, { passive: false });
+  // move the camera along the ray under the cursor: forward = into the sphere
+  function fly(mx, my, d) {
+    const F = focal(), rx = (mx - W / 2) / F, ry = -(my - H / 2) / F, len = Math.hypot(rx, ry, 1);
+    const ncD = camD - d / len;
+    if (ncD < -0.85 || ncD > 9) return;    // can't leave through the far side
+    camX += rx * d / len; camY += ry * d / len; camD = ncD;
+  }
+  window.addEventListener('keydown', e => {
+    if (e.key === 'w' || e.key === 'ArrowUp') fly(W / 2, H / 2, 0.12);
+    if (e.key === 's' || e.key === 'ArrowDown') fly(W / 2, H / 2, -0.12);
+  });
   cv.addEventListener('dblclick', () => { autoRotate = !autoRotate; });
 
   requestAnimationFrame(step);

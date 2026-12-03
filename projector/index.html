@@ -243,8 +243,8 @@
       if (act != (uPass > 0.5)) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }   // drawn in the other pass
       vCol = uColors[act ? int(aLab) : ${LABELS.length}];
       vPx = px; vCov = aCov;
-      // covers appear only for the highlighted labels, once a tile is big enough to read
-      vShow = (uSel >= 0.0 && act) ? uCovReady * smoothstep(14.0, 34.0, px) : 0.0;
+      // covers appear only for the selected label (not the green core), once a tile is big enough to read
+      vShow = (uSel >= 0.0 && aLab == uSel) ? uCovReady * smoothstep(14.0, 34.0, px) : 0.0;
       float a = clamp(1.25 - (vz - 1.0) * 0.22, 0.25, 1.0) * clamp((vz - ${NEAR}) / 0.25, 0.0, 1.0);
       vFade = act ? a : a * 0.55;
       vUv = aCorner * vec2(0.5, -0.5) + 0.5;
@@ -402,7 +402,7 @@
       }
     }
   }
-  const showsCover = i => covReady && selected >= 0 && isActive(i);
+  const showsCover = i => covReady && selected >= 0 && L[i] === selected;
   const isActive = i => selected < 0 || L[i] === selected || L[i] === CENTER;
   // CPU projection of one point: [screenX, screenY, distance] or null when behind the camera
   function projectOne(i, R = rotMat(), F = focal()) {

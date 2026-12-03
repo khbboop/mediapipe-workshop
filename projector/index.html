@@ -68,7 +68,7 @@
   #intro { position: fixed; inset: 0; z-index: 20; background: #fff; transition: opacity .8s ease; }
   #orb { position: absolute; inset: 0; width: 100%; height: 100%; cursor: default; transition: transform .8s ease; }
   #intro.out { opacity: 0; pointer-events: none; }
-  #stopBtn { position: absolute; left: 50%; bottom: 9vh; transform: translateX(-50%); padding: 11px 30px; border: none; border-radius: 999px;
+  #stopBtn { position: absolute; left: 50%; bottom: max(14px, 3vh); transform: translateX(-50%); padding: 11px 30px; border: none; border-radius: 999px;
     background: #fff; color: #333; font: 500 14px Roboto, "Helvetica Neue", Arial, sans-serif; letter-spacing: .5px;
     box-shadow: 0 2px 10px rgba(120, 90, 200, .25); cursor: pointer; }
   #stopBtn:hover { box-shadow: 0 3px 14px rgba(120, 90, 200, .4); }
@@ -599,62 +599,80 @@
   const NP = info.patches.length;
   const VS = 'attribute vec2 p; void main(){ gl_Position = vec4(p, 0.0, 1.0); }';
   const FS = `precision highp float;
-    uniform vec2 uCenter; uniform float uF, uCam, uYaw, uPitch, uT, uFade;
+    uniform vec2 uCenter; uniform float uR, uYaw, uPitch, uT;
     uniform vec4 uBite[3];
     uniform vec3 uDir[${NP}], uCol[${NP}]; uniform float uW[${NP}];
     uniform vec3 uCore;
-    const float RS = 0.95;                                // shell radius, as in the tile ball
-    bool bitten(vec3 p) {
-      for (int i = 0; i < 3; i++) if (distance(p, uBite[i].xyz) < uBite[i].w) return true;
-      return false;
+    // --- 3D simplex noise (Ashima Arts / Ian McEwan, MIT) ---
+    vec3 mod289(vec3 x){ return x - floor(x * (1.0 / 289.0)) * 289.0; }
+    vec4 mod289(vec4 x){ return x - floor(x * (1.0 / 289.0)) * 289.0; }
+    vec4 permute(vec4 x){ return mod289(((x * 34.0) + 1.0) * x); }
+    vec4 taylorInvSqrt(vec4 r){ return 1.79284291400159 - 0.85373472095314 * r; }
+    float snoise(vec3 v){
+      const vec2 C = vec2(1.0/6.0, 1.0/3.0); const vec4 D = vec4(0.0, 0.5, 1.0, 2.0);
+      vec3 i = floor(v + dot(v, C.yyy)); vec3 x0 = v - i + dot(i, C.xxx);
+      vec3 g = step(x0.yzx, x0.xyz); vec3 l = 1.0 - g; vec3 i1 = min(g.xyz, l.zxy); vec3 i2 = max(g.xyz, l.zxy);
+      vec3 x1 = x0 - i1 + C.xxx; vec3 x2 = x0 - i2 + C.yyy; vec3 x3 = x0 - D.yyy;
+      i = mod289(i);
+      vec4 p = permute(permute(permute(i.z + vec4(0.0, i1.z, i2.z, 1.0)) + i.y + vec4(0.0, i1.y, i2.y, 1.0)) + i.x + vec4(0.0, i1.x, i2.x, 1.0));
+      float n_ = 0.142857142857; vec3 ns = n_ * D.wyz - D.xzx;
+      vec4 j = p - 49.0 * floor(p * ns.z * ns.z); vec4 x_ = floor(j * ns.z); vec4 y_ = floor(j - 7.0 * x_);
+      vec4 x = x_ * ns.x + ns.yyyy; vec4 y = y_ * ns.x + ns.yyyy; vec4 h = 1.0 - abs(x) - abs(y);
+      vec4 b0 = vec4(x.xy, y.xy); vec4 b1 = vec4(x.zw, y.zw);
+      vec4 s0 = floor(b0) * 2.0 + 1.0; vec4 s1 = floor(b1) * 2.0 + 1.0; vec4 sh = -step(h, vec4(0.0));
+      vec4 a0 = b0.xzyw + s0.xzyw * sh.xxyy; vec4 a1 = b1.xzyw + s1.xzyw * sh.zzww;
+      vec3 p0 = vec3(a0.xy, h.x); vec3 p1 = vec3(a0.zw, h.y); vec3 p2 = vec3(a1.xy, h.z); vec3 p3 = vec3(a1.zw, h.w);
+      vec4 norm = taylorInvSqrt(vec4(dot(p0,p0), dot(p1,p1), dot(p2,p2), dot(p3,p3)));
+      p0 *= norm.x; p1 *= norm.y; p2 *= norm.z; p3 *= norm.w;
+      vec4 m = max(0.6 - vec4(dot(x0,x0), dot(x1,x1), dot(x2,x2), dot(x3,x3)), 0.0); m = m * m;
+      return 42.0 * dot(m * m, vec4(dot(p0,x0), dot(p1,x1), dot(p2,x2), dot(p3,x3)));
     }
-    // smooth colour field: each group's colour around its direction on the ball
-    vec3 field(vec3 n) {
-      vec3 c = vec3(0.0); float ws = 0.0;
-      for (int i = 0; i < ${NP}; i++) { float w = uW[i] * exp(4.0 * dot(n, uDir[i])); c += w * uCol[i]; ws += w; }
-      return c / ws;
-    }
-    // view = Rx(pitch) * Ry(yaw) * world, as in the tile renderer; we need its inverse
-    vec3 toWorld(vec3 v) {
+    vec3 toWorld(vec3 v) {                                   // inverse of Rx(pitch) * Ry(yaw)
       float cp = cos(uPitch), sp = sin(uPitch), cy = cos(uYaw), sy = sin(uYaw);
-      vec3 a = vec3(v.x, cp * v.y + sp * v.z, -sp * v.y + cp * v.z);   // undo pitch
-      return vec3(cy * a.x - sy * a.z, a.y, sy * a.x + cy * a.z);       // undo yaw
+      vec3 a = vec3(v.x, cp * v.y + sp * v.z, -sp * v.y + cp * v.z);
+      return vec3(cy * a.x - sy * a.z, a.y, sy * a.x + cy * a.z);
+    }
+    float biteMask(vec3 p) {                                  // 0 inside a bite, soft towards its rim
+      float m = 1.0;
+      for (int i = 0; i < 3; i++) m = min(m, smoothstep(-0.12, 0.3, distance(p, uBite[i].xyz) - uBite[i].w));
+      return m;
+    }
+    // flowing silk-like colour: four big soft bands (magenta, cyan, blue, violet), slowly domain-warped,
+    // with a wide white wash that always sits on top (in view space, like light)
+    const vec3 MAG = vec3(0.98, 0.36, 1.0), CYA = vec3(0.32, 0.88, 1.0), BLU = vec3(0.48, 0.58, 1.0), VIO = vec3(0.66, 0.48, 1.0);
+    vec3 silk(vec3 n, float viewY, float t) {
+      vec3 w = n * 0.75 + vec3(0.0, 0.0, t);
+      vec3 q = normalize(n + 0.38 * vec3(snoise(w), snoise(w + vec3(5.2, 1.3, 2.8)), snoise(w + vec3(1.7, 9.2, 4.1))));
+      float k1 = exp(2.6 * dot(q, normalize(vec3(-0.8, -0.5, 0.3))));
+      float k2 = exp(2.6 * dot(q, normalize(vec3(0.7, -0.6, 0.4))));
+      float k3 = exp(2.6 * dot(q, normalize(vec3(0.6, 0.3, -0.8))));
+      float k4 = exp(2.6 * dot(q, normalize(vec3(-0.4, 0.2, -0.9))));
+      float kw = 2.5 * exp(4.6 * (viewY - 0.05 + 0.1 * snoise(w * 1.3 + 7.0)));
+      return (k1 * MAG + k2 * CYA + k3 * BLU + k4 * VIO + kw * vec3(1.0, 0.98, 1.0)) / (k1 + k2 + k3 + k4 + kw);
     }
     void main() {
-      vec2 q = (gl_FragCoord.xy - uCenter) / uF;
-      vec3 ro = toWorld(vec3(0.0, 0.0, uCam)), rd = toWorld(normalize(vec3(q, -1.0)));
-      vec3 L = normalize(vec3(-0.4, 0.7, 0.6));             // light from the upper left, in view space
-      // faint shadow under the ball: the back-most layer
-      vec2 sp = (gl_FragCoord.xy - uCenter) / uF * uCam - vec2(0.0, -1.05);
-      float shadow = exp(-dot(sp * vec2(1.0, 4.0), sp * vec2(1.0, 4.0)) * 3.0) * 0.10;
-      vec3 bg = mix(vec3(1.0), vec3(0.62, 0.55, 0.85), shadow);
-      vec3 col = bg;
-      float b = dot(ro, rd), h = b * b - dot(ro, ro) + RS * RS;
-      if (h > 0.0) {
-        float sh = sqrt(h), t0 = -b - sh, t1 = -b + sh;
-        vec3 p0 = ro + rd * t0, p1 = ro + rd * t1;
-        // anti-aliased outline
-        float edge = smoothstep(0.0, 0.004, h);
-        if (!bitten(p0)) {
-          // front layer: outer skin, lit, with a soft highlight
-          vec3 n = p0 / RS;
-          vec3 c = field(n);
-          vec3 v = -rd;
-          float diff = 0.9 + 0.1 * max(dot(n, toWorld(L)), 0.0);
-          float spec = pow(max(dot(reflect(-toWorld(L), n), v), 0.0), 8.0) * 0.14;   // soft sheen, not gloss
-          float rim = pow(1.0 - max(dot(n, v), 0.0), 3.0) * 0.25;           // pale rim: rounds the edge
-          c = mix(c * diff, vec3(1.0), 0.08) + spec + rim * vec3(0.95, 0.93, 1.0);
-          col = mix(bg, c, edge);
-        } else if (!bitten(p1)) {
-          // back layer seen through a bite: the inside of the far wall, softer and tinted by the core
-          vec3 n = -p1 / RS;
-          vec3 c = mix(field(-n), uCore, 0.35);
-          float shade = 0.75 + 0.25 * max(dot(n, -rd), 0.0);
-          c = mix(vec3(1.0), c * shade, 0.62);                    // recedes: lighter, lower contrast
-          col = mix(bg, c, edge);
-        }
-      }
-      gl_FragColor = vec4(mix(vec3(1.0), col, uFade), 1.0);
+      vec2 p = (gl_FragCoord.xy - uCenter) / uR;
+      float d = length(p);
+      if (d > 1.6) { gl_FragColor = vec4(1.0); return; }
+      float t = uT * 0.18, ang = atan(p.y, p.x);
+      vec2 ac = vec2(cos(ang), sin(ang));
+      // outline: a round shape that breathes a little; soft and blurred on some sides, crisper on others
+      float rr = 1.0 + 0.045 * snoise(vec3(ac * 1.2, t * 1.4));
+      float soft = 0.05 + 0.24 * smoothstep(-0.35, 0.6, snoise(vec3(ac * 0.9 + 3.0, t * 1.1)));
+      float body = 1.0 - smoothstep(rr - soft, rr + soft * 0.5, d);
+      float q = clamp(d / rr, 0.0, 1.0), z = sqrt(max(0.0, 1.0 - q * q));
+      vec2 pp = p / rr;
+      vec3 nf = toWorld(vec3(pp, z)), nb = toWorld(vec3(pp, -z));      // front skin and the far side behind it
+      // back layer: lighter and calmer, seen where the front sheet thins out or is bitten away
+      vec3 back = mix(silk(nb, pp.y, t + 3.7), vec3(1.0), 0.3 + 0.3 * (1.0 - biteMask(nb * 0.95)));
+      // front layer: a translucent sheet; where it thins out (and where it is bitten) the back shows through
+      float sheet = 0.7 + 0.3 * smoothstep(-0.2, 0.35, snoise(nf * 0.9 + vec3(t * 1.3, 0.0, -t)));
+      float fa = sheet * mix(0.5, 1.0, biteMask(nf * 0.95));
+      vec3 col = mix(back, silk(nf, pp.y, t), fa);
+      // faint lilac glow around the ball
+      float halo = exp(-pow(max(d - rr, 0.0) / 0.2, 2.0)) * 0.22;
+      vec3 bg = mix(vec3(1.0), vec3(0.9, 0.8, 1.0), halo);
+      gl_FragColor = vec4(mix(bg, col, body), 1.0);
     }`;
   const prog = gl.createProgram();
   for (const [t, src] of [[gl.VERTEX_SHADER, VS], [gl.FRAGMENT_SHADER, FS]]) {
@@ -672,9 +690,9 @@
   gl.uniform3fv(U('uCol[0]'), info.patches.flatMap(p => p.color));
   gl.uniform1fv(U('uW[0]'), info.patches.map(p => p.w));
   gl.uniform3fv(U('uCore'), info.core);
-  gl.uniform1f(U('uCam'), info.cam); gl.uniform1f(U('uPitch'), info.pitch);
+  gl.uniform1f(U('uPitch'), info.pitch);
 
-  let speed = 1.1, yaw = 0.4, t = 0, last = performance.now(), stopping = false, alive = true, fade = 1;
+  let speed = 1.1, yaw = 0.4, t = 0, last = performance.now(), stopping = false, alive = true;
   function frame(now) {
     if (!alive) return;
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
@@ -682,12 +700,13 @@
     const w = Math.round(cv.clientWidth * dpr), h = Math.round(cv.clientHeight * dpr);
     if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
     if (stopping) speed *= Math.pow(0.0005, dt);           // brake hard to a stop
-    yaw += speed * dt; t += dt;
+    yaw += speed * dt; t += dt * speed / 1.1;           // the colours stop flowing as the ball stops
     const f = window.projectorInfo();                      // follows the tile ball's size and position
     gl.viewport(0, 0, w, h);
     gl.uniform2f(U('uCenter'), f.cx * dpr, (cv.clientHeight - f.cy) * dpr);
-    gl.uniform1f(U('uF'), f.focal * dpr);
-    gl.uniform1f(U('uYaw'), yaw); gl.uniform1f(U('uT'), t); gl.uniform1f(U('uFade'), fade);
+    const RS = 0.95;                                     // silhouette radius of the tile ball, in px
+    gl.uniform1f(U('uR'), f.focal * RS / Math.sqrt(f.cam * f.cam - RS * RS) * dpr);
+    gl.uniform1f(U('uYaw'), yaw); gl.uniform1f(U('uT'), t);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     requestAnimationFrame(frame);
   }

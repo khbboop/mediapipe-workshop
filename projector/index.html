@@ -191,7 +191,6 @@
     [...LABELS.map(l => l.color), GRAY].forEach((color, k) => {
       const x = k * SPR;
       g.fillStyle = color; g.fillRect(x, 0, SPR, SPR);
-      g.strokeStyle = 'rgba(255,255,255,.9)'; g.lineWidth = 4; g.strokeRect(x + 2, 2, SPR - 4, SPR - 4);
       g.fillStyle = 'rgba(25,25,25,.85)'; g.font = `bold ${SPR * 0.72}px Arial, sans-serif`;
       g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('?', x + SPR / 2, SPR / 2 + 3);
     });

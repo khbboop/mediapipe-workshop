@@ -68,7 +68,6 @@
   #intro { position: fixed; inset: 0; z-index: 20; background: #fff; transition: opacity .8s ease; }
   #orb { position: absolute; inset: 0; width: 100%; height: 100%; cursor: default; transition: transform .8s ease; }
   #intro.out { opacity: 0; pointer-events: none; }
-  #intro.out #orb { transform: scale(.75); }
   #stopBtn { position: absolute; left: 50%; bottom: 9vh; transform: translateX(-50%); padding: 11px 30px; border: none; border-radius: 999px;
     background: #fff; color: #333; font: 500 14px Roboto, "Helvetica Neue", Arial, sans-serif; letter-spacing: .5px;
     box-shadow: 0 2px 10px rgba(120, 90, 200, .25); cursor: pointer; }
@@ -146,14 +145,15 @@
     dirs[lab] = [Math.cos(th) * r, y * 0.85, Math.sin(th) * r];
   });
 
+  let bites = [];                       // scoops taken out of the ball (shared with the intro orb)
+  const bitten = (x, y, z) => bites.some(b => Math.hypot(x - b.c[0], y - b.c[1], z - b.c[2]) < b.r);
   function genLayout(seed) {
     rnd = (() => { let s = seed; return () => ((s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff); })();
     // "bites": a few scoops taken out of the ball, like a bitten apple
-    const bites = Array.from({ length: 3 }, () => {
+    bites = Array.from({ length: 3 }, () => {
       const a = [gauss(), gauss(), gauss()], m = Math.hypot(...a);
       return { c: a.map(v => v / m * 1.08), r: 0.5 + rnd() * 0.2 };
     });
-    const bitten = (x, y, z) => bites.some(b => Math.hypot(x - b.c[0], y - b.c[1], z - b.c[2]) < b.r);
     const maxC = Math.max(...outer.map(i => LABELS[i].count));
     let p = 0;
     LABELS.forEach((lab, li) => {
@@ -559,74 +559,135 @@
   cv.addEventListener('dblclick', () => { autoRotate = !autoRotate; });
 
   // the intro orb calls this when "Stop" is pressed: tiles start as a mixed ball and sort themselves into groups
-  window.startProjector = () => {
+  // what the intro orb needs to look exactly like this ball: same size, rotation, bites and colour patches
+  window.projectorInfo = () => {
+    const r = cv.getBoundingClientRect();
+    return {
+      cx: r.left + r.width / 2, cy: r.top + r.height / 2, focal: focal(), cam: CAM, pitch,
+      bites: bites.map(b => [...b.c, b.r]),
+      patches: outer.map(i => ({ dir: dirs[i], color: rgb(LABELS[i].color), w: Math.sqrt(LABELS[i].count / 2800) })),
+      core: rgb(LABELS[CENTER].color),
+    };
+  };
+  // the orb calls this when "Stop" is pressed, with the angle it stopped at: tiles start mixed on the
+  // same shell, at the same angle, and then sort themselves into their colour groups
+  window.startProjector = (startYaw = yaw) => {
+    yaw = startYaw;
     for (let i = 0; i < N; i++) {
-      const a = [gauss(), gauss(), gauss()], m = Math.hypot(...a), r = 0.8 * Math.cbrt(Math.random());
-      X[i] = a[0] / m * r; Y[i] = a[1] / m * r; Z[i] = a[2] / m * r;
+      let x, y, z;
+      if (L[i] === CENTER) { x = gauss() * .12; y = gauss() * .12; z = gauss() * .12; }
+      else do {
+        const a = [gauss(), gauss(), gauss()], m = Math.hypot(...a), r = 0.9 + 0.08 * Math.random();
+        x = a[0] / m * r; y = a[1] / m * r; z = a[2] / m * r;
+      } while (bitten(x, y, z));
+      X[i] = x; Y[i] = y; Z[i] = z;
     }
     iter = 0; running = true; posDirty = true;
     requestAnimationFrame(step);
   };
+
 })();
 </script>
 
 <script>
-// ---------------- intro: a soft gradient orb spinning like a 3D ball ----------------
+// ---------------- intro: the same ball as a smooth gradient, spinning in 3D ----------------
 (() => {
   const intro = document.getElementById('intro'), cv = document.getElementById('orb'), btn = document.getElementById('stopBtn');
   const gl = cv.getContext('webgl', { alpha: false, antialias: false });
   if (!gl) { intro.remove(); window.startProjector(); return; }
+  const info = window.projectorInfo();
+  const NP = info.patches.length;
   const VS = 'attribute vec2 p; void main(){ gl_Position = vec4(p, 0.0, 1.0); }';
   const FS = `precision highp float;
-    uniform vec2 uRes; uniform float uT, uRot;
-    vec3 rotY(vec3 v, float a){ float c = cos(a), s = sin(a); return vec3(c*v.x + s*v.z, v.y, -s*v.x + c*v.z); }
-    vec3 rotX(vec3 v, float a){ float c = cos(a), s = sin(a); return vec3(v.x, c*v.y - s*v.z, s*v.y + c*v.z); }
-    void main(){
-      vec2 p = (gl_FragCoord.xy - 0.5 * uRes) / (0.5 * min(uRes.x, uRes.y));
-      float ang = atan(p.y, p.x), d = length(p);
-      // a slightly wobbly outline so it reads as a soft blob, not a perfect disc
-      float R = 0.5 + 0.014 * sin(2.0 * ang + uT * 0.9) + 0.008 * sin(3.0 * ang - uT * 1.3);
-      float q = clamp(d / R, 0.0, 1.0);
-      vec3 n = vec3(p / R, sqrt(max(0.0, 1.0 - q * q)));
-      // colour patches are fixed on the ball's surface; the ball turns underneath the view
-      n = rotY(rotX(n, 0.35 + 0.15 * sin(uT * 0.4)), uRot);
-      // colour patches around the ball: magenta / violet / cyan / blue alternate, white-lavender cap on top
+    uniform vec2 uCenter; uniform float uF, uCam, uYaw, uPitch, uT, uFade;
+    uniform vec4 uBite[3];
+    uniform vec3 uDir[${NP}], uCol[${NP}]; uniform float uW[${NP}];
+    uniform vec3 uCore;
+    const float RS = 0.95;                                // shell radius, as in the tile ball
+    bool bitten(vec3 p) {
+      for (int i = 0; i < 3; i++) if (distance(p, uBite[i].xyz) < uBite[i].w) return true;
+      return false;
+    }
+    // smooth colour field: each group's colour around its direction on the ball
+    vec3 field(vec3 n) {
       vec3 c = vec3(0.0); float ws = 0.0;
-      for (int i = 0; i < 6; i++) {
-        float a = float(i) * 1.0472;
-        vec3 dir = normalize(vec3(cos(a), -0.25 + 0.3 * sin(a * 2.0), sin(a)));
-        // the same six colours the tiles use (magenta, violet, cyan, pink, blue, lavender)
-        vec3 col = i == 0 ? vec3(1.00, 0.33, 0.95) : i == 1 ? vec3(0.61, 0.42, 1.00) : i == 2 ? vec3(0.31, 0.85, 1.00)
-                 : i == 3 ? vec3(1.00, 0.61, 0.91) : i == 4 ? vec3(0.50, 0.62, 1.00) : vec3(0.78, 0.72, 1.00);
-        float w = exp(3.2 * dot(n, dir)); c += w * col; ws += w;
+      for (int i = 0; i < ${NP}; i++) { float w = uW[i] * exp(4.0 * dot(n, uDir[i])); c += w * uCol[i]; ws += w; }
+      return c / ws;
+    }
+    // view = Rx(pitch) * Ry(yaw) * world, as in the tile renderer; we need its inverse
+    vec3 toWorld(vec3 v) {
+      float cp = cos(uPitch), sp = sin(uPitch), cy = cos(uYaw), sy = sin(uYaw);
+      vec3 a = vec3(v.x, cp * v.y + sp * v.z, -sp * v.y + cp * v.z);   // undo pitch
+      return vec3(cy * a.x - sy * a.z, a.y, sy * a.x + cy * a.z);       // undo yaw
+    }
+    void main() {
+      vec2 q = (gl_FragCoord.xy - uCenter) / uF;
+      vec3 ro = toWorld(vec3(0.0, 0.0, uCam)), rd = toWorld(normalize(vec3(q, -1.0)));
+      vec3 L = normalize(vec3(-0.4, 0.7, 0.6));             // light from the upper left, in view space
+      // faint shadow under the ball: the back-most layer
+      vec2 sp = (gl_FragCoord.xy - uCenter) / uF * uCam - vec2(0.0, -1.05);
+      float shadow = exp(-dot(sp * vec2(1.0, 4.0), sp * vec2(1.0, 4.0)) * 3.0) * 0.10;
+      vec3 bg = mix(vec3(1.0), vec3(0.62, 0.55, 0.85), shadow);
+      vec3 col = bg;
+      float b = dot(ro, rd), h = b * b - dot(ro, ro) + RS * RS;
+      if (h > 0.0) {
+        float sh = sqrt(h), t0 = -b - sh, t1 = -b + sh;
+        vec3 p0 = ro + rd * t0, p1 = ro + rd * t1;
+        // anti-aliased outline
+        float edge = smoothstep(0.0, 0.004, h);
+        if (!bitten(p0)) {
+          // front layer: outer skin, lit, with a soft highlight
+          vec3 n = p0 / RS;
+          vec3 c = field(n);
+          vec3 v = -rd;
+          float diff = 0.9 + 0.1 * max(dot(n, toWorld(L)), 0.0);
+          float spec = pow(max(dot(reflect(-toWorld(L), n), v), 0.0), 8.0) * 0.14;   // soft sheen, not gloss
+          float rim = pow(1.0 - max(dot(n, v), 0.0), 3.0) * 0.25;           // pale rim: rounds the edge
+          c = mix(c * diff, vec3(1.0), 0.08) + spec + rim * vec3(0.95, 0.93, 1.0);
+          col = mix(bg, c, edge);
+        } else if (!bitten(p1)) {
+          // back layer seen through a bite: the inside of the far wall, softer and tinted by the core
+          vec3 n = -p1 / RS;
+          vec3 c = mix(field(-n), uCore, 0.35);
+          float shade = 0.75 + 0.25 * max(dot(n, -rd), 0.0);
+          c = mix(vec3(1.0), c * shade, 0.62);                    // recedes: lighter, lower contrast
+          col = mix(bg, c, edge);
+        }
       }
-      float wt = exp(3.2 * n.y) * 1.3; c += wt * vec3(0.95, 0.92, 1.0); ws += wt;
-      c = mix(c / ws, vec3(1.0), 0.1);
-      float aa = 1.5 / min(uRes.x, uRes.y);
-      float body = 1.0 - smoothstep(R - aa, R + aa, d);              // crisp outline
-      gl_FragColor = vec4(mix(vec3(1.0), c, body), 1.0);
+      gl_FragColor = vec4(mix(vec3(1.0), col, uFade), 1.0);
     }`;
   const prog = gl.createProgram();
   for (const [t, src] of [[gl.VERTEX_SHADER, VS], [gl.FRAGMENT_SHADER, FS]]) {
-    const sh = gl.createShader(t); gl.shaderSource(sh, src); gl.compileShader(sh); gl.attachShader(prog, sh);
+    const sh = gl.createShader(t); gl.shaderSource(sh, src); gl.compileShader(sh);
+    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(sh));
+    gl.attachShader(prog, sh);
   }
   gl.linkProgram(prog); gl.useProgram(prog);
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
   gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-  const uRes = gl.getUniformLocation(prog, 'uRes'), uT = gl.getUniformLocation(prog, 'uT'), uRot = gl.getUniformLocation(prog, 'uRot');
+  const U = n => gl.getUniformLocation(prog, n);
+  gl.uniform4fv(U('uBite[0]'), info.bites.flat());
+  gl.uniform3fv(U('uDir[0]'), info.patches.flatMap(p => p.dir.map((v, i, a) => v / Math.hypot(...a))));
+  gl.uniform3fv(U('uCol[0]'), info.patches.flatMap(p => p.color));
+  gl.uniform1fv(U('uW[0]'), info.patches.map(p => p.w));
+  gl.uniform3fv(U('uCore'), info.core);
+  gl.uniform1f(U('uCam'), info.cam); gl.uniform1f(U('uPitch'), info.pitch);
 
-  let speed = 0.9, rot = 0, t = 0, last = performance.now(), stopping = false, alive = true;
+  let speed = 1.1, yaw = 0.4, t = 0, last = performance.now(), stopping = false, alive = true, fade = 1;
   function frame(now) {
     if (!alive) return;
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const w = Math.round(cv.clientWidth * dpr), h = Math.round(cv.clientHeight * dpr);
     if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
-    if (stopping) speed *= Math.pow(0.0005, dt);     // brake hard to a stop
-    rot += speed * dt; t += dt * (speed / 0.9);
+    if (stopping) speed *= Math.pow(0.0005, dt);           // brake hard to a stop
+    yaw += speed * dt; t += dt;
+    const f = window.projectorInfo();                      // follows the tile ball's size and position
     gl.viewport(0, 0, w, h);
-    gl.uniform2f(uRes, w, h); gl.uniform1f(uT, t); gl.uniform1f(uRot, rot);
+    gl.uniform2f(U('uCenter'), f.cx * dpr, (cv.clientHeight - f.cy) * dpr);
+    gl.uniform1f(U('uF'), f.focal * dpr);
+    gl.uniform1f(U('uYaw'), yaw); gl.uniform1f(U('uT'), t); gl.uniform1f(U('uFade'), fade);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     requestAnimationFrame(frame);
   }
@@ -635,8 +696,8 @@
   btn.addEventListener('click', () => {
     if (stopping) return;
     stopping = true; btn.disabled = true;
-    setTimeout(() => {                                  // stopped: the orb breaks into the tiles
-      window.startProjector();
+    setTimeout(() => {                                     // stopped: the ball breaks into its tiles, same angle
+      window.startProjector(yaw);
       intro.classList.add('out');
       setTimeout(() => { alive = false; intro.remove(); }, 900);
     }, 450);

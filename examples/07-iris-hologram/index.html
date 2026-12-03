@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Iris Hologram</title>
+<style>
+  html,body{margin:0;height:100%;background:#000;overflow:hidden;cursor:none}
+  #stage{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%)}
+  #stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="gl"></canvas><canvas id="fx"></canvas></div>
+<script>
+// ---- the original image, animated in place: no controls ----
+const IMG_SRC = 'iris.jpg', MASK_SRC = 'mask.png';
+const stage = document.getElementById('stage');
+const gl = document.getElementById('gl').getContext('webgl', {premultipliedAlpha:false});
+const fxC = document.getElementById('fx'), fx = fxC.getContext('2d');
+let S = 640, DPR = Math.min(2, devicePixelRatio || 1);
+
+function resize(){
+  S = Math.floor(Math.min(innerWidth, innerHeight));
+  stage.style.width = stage.style.height = S + 'px';
+  for (const c of [gl.canvas, fxC]) { c.width = c.height = Math.floor(S * DPR); }
+  gl.viewport(0,0,gl.canvas.width,gl.canvas.height);
+}
+
+const vs = `attribute vec2 p;varying vec2 uv;void main(){uv=p*.5+.5;uv.y=1.-uv.y;gl_Position=vec4(p,0,1);}`;
+const fs = `precision highp float;
+varying vec2 uv;uniform sampler2D img,msk;uniform float t;
+vec3 hue(vec3 c,float a){const vec3 k=vec3(.57735);float ca=cos(a);return c*ca+cross(k,c)*sin(a)+k*dot(k,c)*(1.-ca);}
+float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+  return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
+void main(){
+  float m=texture2D(msk,uv).r;
+  float e=smoothstep(0.,.08,uv.x)*smoothstep(1.,.92,uv.x)*smoothstep(0.,.08,uv.y)*smoothstep(1.,.92,uv.y);
+  float md=m*e;
+  vec2 c=vec2(.5,.55), d=uv-c;
+  // breathing petals + slow fluid sway
+  float br=sin(t*.9)*.012;
+  vec2 q=uv-d*br*md;
+  vec2 w=vec2(n(uv*3.+vec2(t*.25,0.))-.5, n(uv*3.+vec2(0.,t*.22)+7.)-.5);
+  q+=w*.028*md;
+  q+=vec2(sin(uv.y*9.+t*1.3),cos(uv.x*8.-t*1.1))*.004*md;
+  // gentle flutter at the petal tips
+  q.x+=sin(t*1.7+uv.y*14.)*.003*md*smoothstep(.15,.5,abs(d.x));
+  // chromatic split on the glass
+  float ca=.0025*md*(.6+.4*sin(t*1.5));
+  vec3 col;
+  col.r=texture2D(img,q+d*ca).r;
+  col.g=texture2D(img,q).g;
+  col.b=texture2D(img,q-d*ca).b;
+  float L=dot(col,vec3(.299,.587,.114));
+  // iridescent drift
+  col=mix(col,hue(col,sin(t*.6+uv.x*5.+uv.y*3.)*1.1),m*smoothstep(.12,.6,L)*.65);
+  // light sweep across the glass
+  float s=uv.x*.7+uv.y*.5-mod(t*.18,2.2)+.4;
+  col+=vec3(.75,.85,1.)*exp(-s*s*180.)*m*L*1.4;
+  // stamen glow pulse
+  float st=exp(-pow((uv.x-.5)/.035,2.))*smoothstep(.0,.12,uv.y)*smoothstep(.75,.35,uv.y);
+  col+=vec3(.9,.45,1.)*st*(.25+.2*sin(t*3.))*L;
+  // HUD text flicker
+  col*=1.-(1.-m)*step(.985,h(vec2(floor(t*12.),floor(uv.y*90.))))*.22;
+  gl_FragColor=vec4(col,1.);
+}`;
+function sh(type,src){const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);
+  if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))console.error(gl.getShaderInfoLog(s));return s;}
+const pr=gl.createProgram();gl.attachShader(pr,sh(gl.VERTEX_SHADER,vs));gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,fs));
+gl.linkProgram(pr);gl.useProgram(pr);
+gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
+gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
+const loc=gl.getAttribLocation(pr,'p');gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0);
+const uT=gl.getUniformLocation(pr,'t');
+
+function tex(im,unit,name){const t=gl.createTexture();gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,t);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,im);
+  for(const [k,v] of [[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,v);
+  gl.uniform1i(gl.getUniformLocation(pr,name),unit);}
+const load=src=>new Promise(r=>{const i=new Image();i.onload=()=>r(i);i.src=src;});
+
+// ---- overlay particles (coords in 0..1 of the image) ----
+const P=[], R=Math.random;
+function spawnStamen(){P.push({x:.5+(R()-.5)*.05,y:.12+R()*.5,vx:(R()-.5)*.0006,vy:-.0008-R()*.0015,l:1,d:.004+R()*.008,s:.3+R()*.9,hue:280+R()*60});}
+function spawnDrift(){const a=R()*6.283,r=.05+R()*.35;P.push({x:.5+Math.cos(a)*r,y:.55+Math.sin(a)*r*.7,vx:Math.cos(a)*.0004,vy:Math.sin(a)*.0003-.0002,l:1,d:.003+R()*.004,s:.3+R()*.7,hue:180+R()*160});}
+// pulses that travel along the thin HUD lines of the picture
+const lines=[{x:.133,y0:.03,y1:.97},{x:.765,y0:.35,y1:.98},{x:.915,y0:.3,y1:.75},{x:.4,y0:.45,y1:.98}];
+const pulses=lines.map((l,i)=>({l,p:R(),v:.0015+R()*.002,dir:i%2?1:-1}));
+
+function drawFx(t){
+  const W=fxC.width; fx.clearRect(0,0,W,W); fx.globalCompositeOperation='lighter';
+  if(R()<.9)spawnStamen(); if(R()<.5)spawnStamen(); if(R()<.35)spawnDrift();
+  for(let i=P.length-1;i>=0;i--){const p=P[i];p.x+=p.vx+Math.sin(t*2+p.y*30)*.0003;p.y+=p.vy;p.l-=p.d;
+    if(p.l<=0){P.splice(i,1);continue;}
+    const a=Math.sin(p.l*Math.PI)*.9, r=p.s*DPR*(S/640);
+    const g=fx.createRadialGradient(p.x*W,p.y*W,0,p.x*W,p.y*W,r*3);
+    g.addColorStop(0,`hsla(${p.hue},100%,85%,${a})`);g.addColorStop(1,`hsla(${p.hue},100%,60%,0)`);
+    fx.fillStyle=g;fx.beginPath();fx.arc(p.x*W,p.y*W,r*3,0,6.283);fx.fill();}
+  for(const q of pulses){q.p+=q.v*q.dir;if(q.p>1)q.p=0;if(q.p<0)q.p=1;
+    const y=(q.l.y0+(q.l.y1-q.l.y0)*q.p)*W,x=q.l.x*W,len=.06*W;
+    const g=fx.createLinearGradient(x,y-len*q.dir,x,y);g.addColorStop(0,'rgba(120,170,255,0)');g.addColorStop(1,'rgba(170,210,255,.85)');
+    fx.strokeStyle=g;fx.lineWidth=1.2*DPR;fx.beginPath();fx.moveTo(x,y-len*q.dir);fx.lineTo(x,y);fx.stroke();
+    fx.fillStyle='rgba(220,235,255,.9)';fx.beginPath();fx.arc(x,y,1.6*DPR,0,6.283);fx.fill();}
+  fx.globalCompositeOperation='source-over';
+}
+
+Promise.all([load(IMG_SRC),load(MASK_SRC)]).then(([im,mk])=>{
+  tex(im,0,'img');tex(mk,1,'msk');resize();addEventListener('resize',resize);
+  const t0=performance.now();
+  (function frame(now){const t=(now-t0)/1000;gl.uniform1f(uT,t);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);drawFx(t);requestAnimationFrame(frame);})(t0);
+});
+</script>
+</body>
+</html>

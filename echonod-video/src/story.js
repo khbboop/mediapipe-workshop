@@ -76,6 +76,15 @@ function routeAt(s) {
 const DRAW0 = S4 + .5, DRAW1 = S4 + 1.25;
 const routeHead = t => eio((t - DRAW0) / (DRAW1 - DRAW0));
 const CAR0 = S4 + 1.7, CAR1 = S4 + 5.3;
+// 평면 차 → 3D 차 변신: M0 들어올림 시작, MX 입체가 다 솟음, M1 지도 출발점 착지
+const M0 = S4 - .25, MX = M0 + .55, M1 = CAR0 - .05;
+const SC_D = 382 / (178 * 1.15);            // 디스플레이 속 차 크기 ÷ 3D 차 크기
+const ss = u => { u = clamp(u); return u * u * u * (u * (u * 6 - 15) + 10); };
+// 카메라용 근사 위치 (분석적): 디스플레이 위 차 → 지도 출발점
+function carFlyPos(t) {
+  const a = DPF(CAR.x - DISP.x + 220, CAR.y - DISP.y + 221, 175), b = mapW(ROUTE[0].x, ROUTE[0].y, 0);
+  const u = ss((t - MX) / (M1 - MX)); const p = a.lerp(b, u); p.y += Math.sin(u * Math.PI) * 520; return p;
+}
 const carS = t => { const u = clamp((t - CAR0) / (CAR1 - CAR0)); return u * u * (3 - 2 * u) * .15 + u * .85; };
 // 차 방향을 부드럽게 (모서리에서 돌기)
 function carPose(t) {
@@ -272,7 +281,7 @@ function build() {
     draw: t => { card(DISP.x + DISP.w - 250, DISP.y + 26, 220, 68, 8, PAPER, false); const n = RK.filter(k => t > SEAT_T[k]).length; text(`탑승 ${n}명`, DISP.x + DISP.w - 140, DISP.y + 61, 22, 600, INK, 'center'); RK.forEach((k, i) => { if (t > SEAT_T[k]) dot(k, DISP.x + DISP.w - 226 + i * 0, DISP.y + 61, 0); }); },
     dyn: t => RK.some(k => Math.abs(t - SEAT_T[k]) < .04) });
   DSEL.car = dch({ x: CAR.x, y: CAR.y, w: CAR.s, h: CAR.s }, 150, 3, { ta: T3.car, th: 12,
-    draw: t => drawCarTop(CAR.x, CAR.y, t), dyn: t => RK.some(k => Math.abs(t - SEAT_T[k]) < .04) });
+    draw: t => drawCarTop(CAR.x, CAR.y, t), dyn: t => RK.some(k => Math.abs(t - SEAT_T[k]) < .04) || Math.abs(t - M0) < .04 });
   DSEL.btn = dch({ x: 725, y: 780, w: 360, h: 72 }, 220, 5, { ta: T3.btn, th: 30, r: 6, side: '#5A5A58',
     draw: t => { rr(725, 780, 360, 72, 4); ctx.fillStyle = INK; ctx.fill(); text(t > MIX_T ? '조합 완료' : '플레이리스트 조합', 905, 817, 23, 600, '#fff', 'center'); },
     dyn: t => Math.abs(t - MIX_T) < .04 });
@@ -353,10 +362,27 @@ function build() {
   }
   {
     // 차: 지도 위를 달리는 3D 자동차 (차체·캐빈·유리·바퀴·등)
-    CARBOX = baseEl({ kind: 'car', w: 170, h: 84, parent: MAPEL, ta: CAR0 - .2, inD: .25 });
+    CARBOX = baseEl({ kind: 'car', w: 170, h: 84, ta: M0, inD: .01, pass: 2, maxS: 99 });
     const car = buildCar3D(CARBOX); car.scale.setScalar(1.15);
-    CARBOX.inner.add(car); MAPEL.inner.add(CARBOX.grp);
-    CARBOX.place = t => { const q = carPose(t); atUI(CARBOX, q.x - DISP.x, q.y - DISP.y, 0); CARBOX.grp.rotation.set(0, 0, -q.ang); const d = carS(t) * RL[RL.length - 1]; CARBOX.wheels.forEach(w => w.rotation.z = -d / 15); CARBOX.body.position.y = Math.sin(t * 23) * .6; };
+    CARBOX.inner.add(car); scene.add(CARBOX.grp);
+    const Qz = a => new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1), a);
+    CARBOX.place = t => {
+      const q = carPose(t);
+      const dp = DSEL.car.wp(220, 221, 2), dq = DSEL.car.inner.getWorldQuaternion(new THREE.Quaternion()).multiply(Qz(Math.PI / 2));
+      const mp = MAPEL.wp(q.x - DISP.x, q.y - DISP.y, 0), mq = MAPEL.inner.getWorldQuaternion(new THREE.Quaternion()).multiply(Qz(-q.ang));
+      const u = ss((t - MX) / (M1 - MX)), e = ss((t - M0) / (MX - M0));
+      const p = dp.lerp(mp, u); p.y += Math.sin(u * Math.PI) * 520;
+      // 착지할 때 살짝 눌렸다 튀어오름
+      const land = t > M1 ? Math.exp(-(t - M1) * 7) * Math.sin((t - M1) * 22) * .08 : 0;
+      CARBOX.grp.position.copy(p); CARBOX.grp.quaternion.copy(dq.slerp(mq, u));
+      // 비행 중 앞뒤로 약간 기울며 회전
+      CARBOX.grp.rotateY(Math.sin(u * Math.PI) * .35); CARBOX.grp.rotateX(Math.sin(u * Math.PI * 2) * .18);
+      const sc = lerp(SC_D, 1, u);
+      CARBOX.inner.scale.set(sc * (1 + land * .5), sc * (1 + land * .5), sc * Math.max(.02, e) * (1 - land));
+      const d = carS(t) * RL[RL.length - 1]; CARBOX.wheels.forEach(w => w.rotation.z = -d / 15);
+      CARBOX.body.position.y = t > CAR0 ? Math.sin(t * 23) * .6 : 0;
+      CARBOX.shadowMesh.visible = u > .97;
+    };
     CARBOX.wp = (u, v, z = 0) => CARBOX.inner.localToWorld(V(0, 0, 76 + z));
   }
   PINS.forEach((p, i) => {
@@ -444,12 +470,15 @@ function buildAvSeg() {
   RK.forEach((k, i) => {
     const seg = [];
     seg.push({ t0: 0, d: 0, fn: t => AV_A[k].clone().add(V(0, bob(t, i, 22), 0)), sc: 1 });
-    seg.push({ t0: S1 + .1 + i * .07, d: .7, arc: 260, fn: t => AV_B[k].clone().add(V(0, bob(t, i + 3, 18), 0)), sc: 1 });
-    if (k === 'dad') seg.push({ t0: SPIN0 + .1, d: .8, arc: 200, fn: t => PHONE.wp(P.w + 150, 120, 40).add(V(0, bob(t, 9, 14), 0)), sc: 1 });
-    else { const r = ['dau', 'mom', 'son'].indexOf(k); seg.push({ t0: T2.rows - .35 + r * .06, d: .75, arc: 300, fn: t => ARCH.wp(-70, tileXY(r, 0).y - PANEL.y + 50, 120 + bob(t, r, 12)), sc: .8 }); }
-    seg.push({ t0: SEAT_T[k] - .5, d: .5, arc: 380, fn: t => DSEL.car.wp(SEATS[k][0] * CAR.s, SEATS[k][1] * CAR.s, 45), sc: .52 });
-    seg.push({ t0: CAR0 - .55 + i * .05, d: .55, arc: 300, fn: t => { const c = CARBOX.inner.localToWorld(V(-48 + (i % 2) * 96, (i < 2 ? 26 : -26), 90)); return c.add(V(0, 30 + bob(t, i, 6), 0)); }, sc: .25 });
-    seg.push({ t0: S5 + .35 + i * .06, d: .9, arc: 500, fn: t => { const a = t * 1.3 + i * Math.PI / 2, c = SPH.grp.position; const rr2 = SPH.inner.scale.x * SPH.R * 1.9; return c.clone().add(V(Math.cos(a) * rr2, Math.sin(a * 1.3) * 60, Math.sin(a) * rr2)); }, sc: .62 });
+    seg.push({ t0: S1 - .15 + i * .07, d: .95, arc: 260, fn: t => AV_B[k].clone().add(V(0, bob(t, i + 3, 18), 0)), sc: 1 });
+    if (k === 'dad') seg.push({ t0: SPIN0, d: 1.0, arc: 200, fn: t => PHONE.wp(P.w + 150, 120, 40).add(V(0, bob(t, 9, 14), 0)), sc: 1 });
+    else { const r = ['dau', 'mom', 'son'].indexOf(k); seg.push({ t0: T2.rows - .6 + r * .06, d: 1.0, arc: 300, fn: t => ARCH.wp(-70, tileXY(r, 0).y - PANEL.y + 50, 120 + bob(t, r, 12)), sc: .8 }); }
+    const su = SEATS[k][0] * CAR.s, sv = SEATS[k][1] * CAR.s;
+    seg.push({ t0: S3 - .45 + i * .1, d: 1.3, arc: 420, fn: t => DSEL.car.wp(su, sv, 230 + bob(t, i, 10)), sc: .6 });
+    seg.push({ t0: SEAT_T[k] - .42, d: .42, arc: 0, fn: t => DSEL.car.wp(su, sv, 45), sc: .52 });
+    const lx = -(sv - 221) / SC_D * 1.45, ly = -(su - 220) / SC_D * 1.45;
+    seg.push({ t0: M0 + .05 + i * .04, d: .6, arc: 0, fn: t => CARBOX.inner.localToWorld(V(lx, ly, 112)).add(V(0, bob(t, i, 5), 0)), sc: t => lerp(.55, .3, ss((t - MX) / (M1 - MX))) });
+    seg.push({ t0: S5 + .3 + i * .06, d: 1.25, arc: 500, fn: t => { const a = t * 1.3 + i * Math.PI / 2, c = SPH.grp.position; const rr2 = SPH.inner.scale.x * SPH.R * 1.9; return c.clone().add(V(Math.cos(a) * rr2, Math.sin(a * 1.3) * 60, Math.sin(a) * rr2)); }, sc: .62 });
     AVSEG[k] = seg;
   });
 }
@@ -457,10 +486,11 @@ function avState(k, t) {
   const seg = AVSEG[k]; let j = 0;
   for (let n = 0; n < seg.length; n++) if (t >= seg[n].t0) j = n;
   const s = seg[j];
-  if (j === 0 || t >= s.t0 + s.d) return { p: s.fn(t), sc: s.sc };
-  const u = eio((t - s.t0) / s.d), a = seg[j - 1];
+  const scv = (g) => typeof g.sc === 'function' ? g.sc(t) : g.sc;
+  if (j === 0 || t >= s.t0 + s.d) return { p: s.fn(t), sc: scv(s) };
+  const u = ss((t - s.t0) / s.d), a = seg[j - 1];
   const p = a.fn(t).lerp(s.fn(t), u); p.y += Math.sin(u * Math.PI) * (s.arc || 0);
-  return { p, sc: lerp(a.sc, s.sc, u), fly: u };
+  return { p, sc: lerp(scv(a), scv(s), u), fly: u };
 }
 // 구의 여정: 가족 공간 → 디스플레이 → 마지막에 하늘로
 function sphState(t) {
@@ -523,7 +553,7 @@ function buildCar3D(o) {
   });
   // 바닥 그림자 (차 밑)
   const sh = new THREE.Mesh(new THREE.PlaneGeometry(200, 104), new THREE.MeshBasicMaterial({ map: HATCH, transparent: true, depthWrite: false, opacity: .45 }));
-  sh.rotation.x = -Math.PI / 2; sh.position.y = .8; root.add(sh); o.mats.push(sh.material);
+  sh.rotation.x = -Math.PI / 2; sh.position.y = .8; root.add(sh); o.mats.push(sh.material); o.shadowMesh = sh;
   return root;
 }
 // ---------- 디스플레이 속 차 (위에서 본 실내 + 탑승자 인식) ----------
@@ -536,6 +566,10 @@ function drawCarTop(x0, y0, t) {
   for (let g = 20; g < S; g += 20) { ctx.moveTo(g, 0); ctx.lineTo(g, S); ctx.moveTo(0, g); ctx.lineTo(S, g); } ctx.stroke(); ctx.restore();
   mono('PASSENGER DETECT', 16, 20, 11, SUB); mono('TOP VIEW · 1:20', S - 16, 20, 11, SUB, 'right');
   const cx = 220, top = 30, bot = 412, hw = 98;
+  if (t > M0) {                                   // 차는 3D로 떠나고 자리만 남음
+    ctx.save(); ctx.setLineDash([4, 6]); ctx.lineWidth = 1.4; ctx.strokeStyle = SUB; rr(cx - hw, top, hw * 2, bot - top, 60); ctx.stroke(); ctx.restore();
+    mono('→ MAP', cx, (top + bot) / 2, 12, SUB, 'center'); ctx.restore(); return;
+  }
   // 바퀴
   ctx.fillStyle = INK;
   [[95, 1], [95, -1], [338, 1], [338, -1]].forEach(([y, sd]) => { rr(cx + sd * (hw + 4) - 11, y - 26, 22, 52, 6); ctx.fill(); });

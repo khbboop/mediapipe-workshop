@@ -97,7 +97,7 @@ function atUI(o, u, v, z) { o.grp.position.copy(uiv(o.parent, u, v, z)); }
 
 // 가족 토큰: 두께 있는 원판 + 얼굴 스케치 + 이름표
 function token(role, R = 66, th = 18) {
-  const o = baseEl({ kind: 'token', role, w: 2 * R, h: 2 * R, R, th, pass: 2 });
+  const o = baseEl({ kind: 'token', role, w: 2 * R, h: 2 * R, R, th, pass: 3 });
   makeTex(o, 2 * R, 2 * R, 2.2);
   o.draw = () => { avatar(role, R, R, R - 9, 5); };
   const face = new THREE.MeshBasicMaterial(Object.assign({ map: o.tex, transparent: true }, PO));

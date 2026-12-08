@@ -5,8 +5,10 @@
 const D2R = Math.PI / 180;
 const UPY = V(0, 1, 0);
 let CAMKEYS = null;
-function carDir(t) { const a = carWorld(t - .08).p, b = carWorld(t + .08).p; const d = b.sub(a); d.y = 0; return d.lengthSq() < 1e-6 ? V(1, 0, 0) : d.normalize(); }
-function chase(t, back, side, up) { const c = carWorld(t).p, d = carDir(t), s = V(-d.z, 0, d.x); return c.clone().add(d.clone().multiplyScalar(-back)).add(s.multiplyScalar(side)).add(V(0, up, 0)); }
+// 차 위치를 시간으로 평균 내어 모서리에서 카메라가 홱 꺾이지 않게
+function cws(t) { const p = V(); for (let k = -4; k <= 4; k++) p.add(carWorld(t + k * .09).p); return p.multiplyScalar(1 / 9); }
+function carDir(t) { const d = cws(t + .45).sub(cws(t - .45)); d.y = 0; return d.lengthSq() < 1e-4 ? V(0, 0, -1) : d.normalize(); }
+function chase(t, back, side, up) { const c = cws(t), d = carDir(t), s = V(-d.z, 0, d.x); return c.clone().add(d.clone().multiplyScalar(-back)).add(s.multiplyScalar(side)).add(V(0, up, 0)); }
 function buildCam() {
   const n = PHF.normal, xa = PHF.xAxis, M = PHF(200, 430, 170), Q = PHF(200, 652, 230), B = PHF(200, 764, 340);
   const dn = DPF.normal, dx = DPF.xAxis, G = DPF(300, 657, 363);
@@ -33,12 +35,13 @@ function buildCam() {
     { t: 16.95, p: add(DP_POS, mul(dx, 1700), mul(dn, 900), V(0, 150, 0)), l: add(DP_POS, mul(dn, 250), mul(dx, 200)), fov: 40, roll: -6 },
     { t: 18.0, p: add(DP_POS, mul(dx, 1100), mul(dn, 1300), V(0, 350, 0)), l: add(G, mul(dx, 300)), fov: 36 },
     { t: 19.45, p: add(G, mul(dn, 950), mul(dx, 120), V(0, 120, 0)), l: G, fov: 27 },
-    { t: 20.55, p: V(3600, 1500, 2300), l: V(4350, 250, 250), fov: 42 },
-    { t: 21.6, p: V(4242, 2750, 700), l: V(4242, 0, 650), fov: 40, up: mapUp },
-    { t: 22.45, p: t => chase(t, 900, -300, 900), l: t => carWorld(t + .3).p, fov: 44, roll: -12, up: mapUp },
-    { t: 23.6, p: t => chase(t, 560, 260, 300), l: t => carWorld(t + .25).p, fov: 40, roll: 0 },
-    { t: 24.8, p: t => chase(t, -520, -330, 170), l: t => carWorld(t).p.add(V(0, 60, 0)), fov: 44, roll: 6 },
-    { t: 25.9, p: t => chase(t, -200, 800, 700), l: t => carWorld(t).p, fov: 42 },
+    { t: 20.45, p: add(DPF(310, 321, 175), mul(dn, 950), mul(dx, -420), V(0, 260, 0)), l: DPF(310, 321, 175), fov: 34, roll: -3 },
+    { t: 21.35, p: t => carFlyPos(t).add(V(-650, 380, 1250)), l: t => carFlyPos(t), fov: 40 },
+    { t: 22.15, p: t => carFlyPos(t).add(V(-450, 900, 900)), l: t => carFlyPos(t), fov: 40, roll: -4 },
+    { t: 23.1, p: t => chase(t, 700, -320, 600), l: t => cws(t + .35), fov: 42, roll: -5 },
+    { t: 24.1, p: t => chase(t, 470, 300, 260), l: t => cws(t + .3), fov: 40, roll: 0 },
+    { t: 25.1, p: t => chase(t, 100, 580, 220), l: t => cws(t + .2).add(V(0, 40, 0)), fov: 42, roll: 4 },
+    { t: 26.0, p: t => chase(t, -250, 720, 560), l: t => cws(t), fov: 42 },
     { t: 27.25, p: V(2500, 4600, 6300), l: V(2500, 300, 300), fov: 40 },
     { t: 28.35, p: add(F_SPH, V(0, -120, 2300)), l: add(F_SPH, V(0, -260, 0)), fov: 36 },
     { t: 30.5, p: add(F_SPH, V(0, -140, 2050)), l: add(F_SPH, V(0, -260, 0)), fov: 36 },
@@ -249,6 +252,8 @@ function defineJobs() {
   job({ t: S4 + .25, role: 'all', n: 1, kind: 'drag', el: MAPEL, lead: .3 });
   job({ t: S4 + .25, role: 'all', n: 20, el: MAPEL, box: false, ripple: .3 });
   bigRipple(S4 + .25, MAPEL, DISP.w / 2, DISP.h / 2, 3, 800);
+  job({ t: M0, role: 'all', n: 24, kind: 'click', el: DSEL.car, u: 220, v: 221, ripple: .9, lead: .35 });
+  bigRipple(M0, DSEL.car, 220, 221, 4, 300);
   job({ t: CAR0, role: 'all', n: 8, kind: 'click', el: MAPEL, u: ROUTE[0].x - DISP.x, v: ROUTE[0].y - DISP.y, ripple: .8 });
   PINS.forEach((p, i) => {
     job({ t: p.drop, role: p.role, n: 10, kind: 'click', el: MAPEL, u: p.x, v: p.y, ripple: .8 });

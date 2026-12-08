@@ -22,17 +22,16 @@ const F_SPH = V(2500, 2700, 300);
 
 // ---------- 타이밍 (음악 128BPM에 맞춤) ----------
 const SPH0 = BEAT * 2, AVT0 = [0, 1, 2, 3].map(i => SPH0 + .12 + i * .1);
-const T1 = { phone: S1 + .3, head: S1 + .42, chips: S1 + .48, grid: S1 + .55, sel: S1 + .86, msg: S1 + .92, type0: S1 + .95, type1: S1 + 1.3 + 1.2, btn: S1 + 1.0 };
+const T1 = { phone: S1 + .3, head: S1 + .42, grid: S1 + .5, chips: S1 + .8, msg: S1 + .88, btn: S1 + .95, sel: S1 + 1.25, type0: S1 + 1.95, type1: S1 + 3.2 };
 const E1 = S1 + 1.35;
 const SEND = S1 + 8 * BEAT;
-const PLANE0 = SEND + .05, PLANE1 = SEND + .85;
-const GRID = ['crush', 'neon', 'homesick', 'lucy', 'day6', 'seonmul'];
+const PLANE0 = SEND + .05, PLANE1 = SEND + 1.25;
+const GRID = ['seonmul', 'neon', 'homesick', 'lucy', 'day6', 'crush'];
 const MSG = '아빠, 출근길에 들어봐요';
 const SENDS = [
-  { t: SEND + .45, a: 'mom', b: 'son', song: 'leesunhee' },
-  { t: SEND + .70, a: 'son', b: 'dad', song: 'neon' },
-  { t: SEND + 1.10, a: 'dad', b: 'mom', song: 'gohyang' },
-  { t: SEND + 1.30, a: 'mom', b: 'dau', song: 'day6' },
+  { t: SEND + 1.4, a: 'mom', b: 'son', song: 'leesunhee' },
+  { t: SEND + 1.55, a: 'son', b: 'dad', song: 'neon' },
+  { t: SEND + 1.7, a: 'dad', b: 'mom', song: 'gohyang' },
 ];
 const SPIN0 = S2 - .1, SPIN1 = S2 + .75;
 const T2 = { panel: S2 + .25, cards: S2 + .85, rows: S2 + .45, tiles: S2 + .55 };
@@ -118,10 +117,16 @@ function phoneFrame(x, y, t, recv) {
   rr(x + P.w / 2 - 60, y + 18, 120, 30, 15); ctx.fillStyle = INK; ctx.fill();
   rr(x + P.w / 2 - 70, y + P.h - 22, 140, 6, 3); ctx.fillStyle = '#BDBDB9'; ctx.fill();
   mono('9:41', x + 40, y + 34, 13, INK, 'left', 500);
-  ctx.save(); ctx.setLineDash([3, 5]); ctx.lineWidth = 1; ctx.strokeStyle = SUB;
-  if (!recv) { ctx.strokeRect(x + 30, y + 225, 340, 225); ctx.strokeRect(x + 30, y + 465, 340, 250); }
-  else for (let i = 0; i < 3; i++) ctx.strokeRect(x + 24, y + 150 + i * 182, 352, 164);
-  ctx.restore();
+  if (!recv) {
+    // 실제 앱 홈 상단 (시트 뒤로 어둡게 보임): 로고 · 알림 · 우리 가족 곡 수
+    ctx.drawImage(IMG['echonode-logo'], x + 30, y + 74, 118, 118 * 513 / 2454);
+    ctx.beginPath(); ctx.arc(x + 352, y + 86, 19, 0, 7); ctx.lineWidth = 1.3; ctx.strokeStyle = INK; ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x + 345, y + 91); ctx.quadraticCurveTo(x + 345, y + 77, x + 352, y + 77); ctx.quadraticCurveTo(x + 359, y + 77, x + 359, y + 91); ctx.closePath(); ctx.stroke();
+    ctx.beginPath(); ctx.arc(x + 341, y + 71, 4, 0, 7); ctx.fillStyle = INK; ctx.fill();
+    text('우리 가족', x + 200, y + 128, 12, 500, SUB, 'center'); text('202곡', x + 200, y + 150, 22, 500, SUB, 'center');
+    ctx.fillStyle = 'rgba(21,21,21,.10)'; rr(x, y, P.w, P.h, 54); ctx.fill();
+    ctx.save(); ctx.setLineDash([3, 5]); ctx.lineWidth = 1; ctx.strokeStyle = SUB; rr(x + 14, y + 160, 372, 672, 26); ctx.stroke(); ctx.restore();
+  } else { ctx.save(); ctx.setLineDash([3, 5]); ctx.lineWidth = 1; ctx.strokeStyle = SUB; for (let i = 0; i < 3; i++) ctx.strokeRect(x + 24, y + 150 + i * 182, 352, 164); ctx.restore(); }
   if (recv) { text('받은 노래', x + 36, y + 92, 32, 600); avatar('dad', x + P.w - 60, y + 92, 22, 3); mono('SCREEN / KEEP', x + 36, y + 124, 11, SUB); }
 }
 function heartPath() { return new Path2D('M0 8 C-14 -2 -12 -14 -5 -14 C-2 -14 0 -12 0 -9 C0 -12 2 -14 5 -14 C12 -14 14 -2 0 8 Z'); }
@@ -150,35 +155,58 @@ function build() {
     const o = el(Object.assign({ parent: PHONE, w: rect.w, h: rect.h, ox: rect.x, oy: rect.y, th: 12, r: 8 }, extra));
     o.cu = rect.x - P.x + rect.w / 2; o.cv0 = rect.y - P.y + rect.h / 2; layer(o, base, seed); PH_L.push(o); return o;
   };
-  PH_L.head = child({ x: P.x + 24, y: P.y + 52, w: 320, h: 80 }, 70, 1, { ta: T1.head, th: 4, clear: true, edge: false,
-    draw: () => { text('노래 건네기', P.x + 36, P.y + 80, 32, 600); mono('SCREEN / GIVE', P.x + 36, P.y + 114, 11, SUB); } });
-  PH_L.rec = child({ x: P.x + 24, y: P.y + 126, w: 352, h: 100 }, 120, 2, { ta: T1.chips, th: 10,
+  // 실제 앱 '노래 건네기' 시트와 같은 구성
+  //   제목 · 안내문 → 노래 목록(체크) → 한 마디 칩 → 한 마디 입력 → 건네기 버튼
+  PH_L.head = child({ x: P.x + 14, y: P.y + 160, w: 372, h: 672 }, 30, 1, { ta: T1.head, th: 6, r: 26,
     draw: () => {
-      card(P.x + 24, P.y + 126, 352, 100, 8, PAPER, false);
-      text('받는 사람', P.x + 40, P.y + 146, 16, 500, SUB);
-      ['dad', 'mom', 'son'].forEach((k, i) => { const cx = P.x + 64 + i * 74, cy = P.y + 194; avatar(k, cx, cy, 20, 3); if (k === 'dad') { ctx.beginPath(); ctx.arc(cx, cy, 30, 0, 7); ctx.lineWidth = 2.5; ctx.strokeStyle = INK; ctx.stroke(); } });
-      text('아빠', P.x + 290, P.y + 194, 20, 600);
+      const x = P.x + 14, y = P.y + 160;
+      rr(x, y, 372, 672, 26); ctx.fillStyle = '#FBFBF9'; ctx.fill();
+      rr(x + 164, y + 10, 44, 5, 3); ctx.fillStyle = '#C4C5C0'; ctx.fill();
+      dot('dad', x + 26, y + 50, 7);
+      text('아빠에게 건넬 노래', x + 40, y + 51, 23, 600);
+      text('곡을 누르면 미리 들어요. 차에서 아빠가 탈 때 나와요.', x + 18, y + 82, 12.5, 500, SUB);
     } });
+  const checkMark = (cx, cy, on) => {
+    ctx.beginPath(); ctx.arc(cx, cy, 11, 0, 7);
+    if (on) { ctx.fillStyle = INK; ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.2; ctx.beginPath(); ctx.moveTo(cx - 5, cy + .5); ctx.lineTo(cx - 1.5, cy + 4); ctx.lineTo(cx + 5.5, cy - 4); ctx.stroke(); }
+    else { ctx.lineWidth = 1.3; ctx.strokeStyle = '#A9AAA5'; ctx.stroke(); }
+  };
   GRID.forEach((g, i) => {
-    const x = P.x + 36 + (i % 3) * 114, y = P.y + 236 + Math.floor(i / 3) * 106;
-    const o = child({ x, y, w: 100, h: 100 }, 160 + (i % 3) * 30 + Math.floor(i / 3) * 26, 6 + i, { ta: T1.grid + i * .05, th: 16, r: 2,
-      draw: t => { cover(g, x, y, 100); if (i === 5 && t > T1.sel) { ctx.lineWidth = 6; ctx.strokeStyle = INK; ctx.strokeRect(x + 3, y + 3, 94, 94); } },
-      dyn: t => Math.abs(t - T1.sel) < .04 });
+    const x = P.x + 24, y = P.y + 262 + i * 58;
+    const o = child({ x, y, w: 352, h: 54 }, 70 + i * 16, 6 + i, { ta: T1.grid + i * .05, th: 8, r: 8,
+      draw: t => {
+        rr(x, y, 352, 54, 8); ctx.fillStyle = '#FBFBF9'; ctx.fill();
+        cover(g, x + 10, y + 6, 42);
+        const on = i === 0 && t > T1.sel;
+        text(SONG[g][0], x + 64, y + 20, 16, 600); text(SONG[g][1], x + 64, y + 39, 12, 500, SUB);
+        if (on) for (let b = 0; b < 3; b++) { const hh = 4 + 7 * Math.abs(Math.sin(t * 8 + b * 1.9)); ctx.fillStyle = INK; ctx.fillRect(x + 64 + ctx.measureText(SONG[g][0]).width + 10 + b * 5, y + 26 - hh, 3, hh); }
+        checkMark(x + 330, y + 27, on);
+      }, dyn: t => i === 0 && t > T1.sel - .04 && t < SPIN0 });
+    if (i === 0) { const pl = o.place; o.place = t => { pl(t); o.grp.position.z += 150 * ss((t - T1.sel) / .35); }; }
     PH_L['g' + i] = o;
   });
-  PH_L.sel = child({ x: P.x + 36, y: P.y + 470, w: 328, h: 110 }, 280, 13, { ta: T1.sel, th: 18, r: 10,
-    draw: () => { card(P.x + 36, P.y + 470, 328, 110, 10, PAPER, false); cover('seonmul', P.x + 48, P.y + 482, 86); text('선물', P.x + 152, P.y + 510, 24, 600); text('멜로망스', P.x + 152, P.y + 544, 18, 500, SUB); mono('SELECTED', P.x + 352, P.y + 488, 10, SUB, 'right'); } });
-  PH_L.msg = child({ x: P.x + 36, y: P.y + 600, w: 328, h: 104 }, 215, 14, { ta: T1.msg, th: 18, r: 10,
+  PH_L.sel = PH_L.g0;
+  const MSGS = [['운전할 때 들어봐', 118], ['이거 듣고 생각났어', 132], ['같이 듣고 싶어서', 122]];
+  PH_L.rec = child({ x: P.x + 24, y: P.y + 624, w: 352, h: 40 }, 150, 2, { ta: T1.chips, th: 6, clear: true, edge: false,
+    draw: () => { let cx = P.x + 26; MSGS.forEach(([m, w]) => { const ww = Math.min(w, P.x + 376 - cx); if (ww < 20) return; rr(cx, P.y + 628, ww, 32, 16); ctx.fillStyle = '#FBFBF9'; ctx.fill(); ctx.lineWidth = 1.2; ctx.strokeStyle = INK; ctx.stroke(); ctx.save(); ctx.beginPath(); ctx.rect(cx, P.y + 628, ww, 32); ctx.clip(); text(m, cx + w / 2, P.y + 645, 13, 500, INK, 'center'); ctx.restore(); cx += w + 8; }); } });
+  PH_L.msg = child({ x: P.x + 24, y: P.y + 676, w: 352, h: 56 }, 240, 14, { ta: T1.msg, th: 12, r: 14,
     draw: t => {
-      card(P.x + 36, P.y + 600, 328, 104, 10, PAPER, false);
-      text('한마디', P.x + 58, P.y + 628, 15, 500, SUB);
-      const c = caretXY(t);
-      text(MSG.slice(0, t < T1.type0 ? 0 : c.n), P.x + 58, P.y + 664, 22, 500, INK);
-      if (t < T1.type1 + .6 && Math.floor(t * 5) % 2 === 0) { ctx.fillStyle = INK; ctx.fillRect(c.x + 2, P.y + 650, 2.5, 28); }
+      rr(P.x + 24, P.y + 676, 352, 56, 14); ctx.fillStyle = '#E9EAE6'; ctx.fill();
+      const c = caretXY(t), n = t < T1.type0 ? 0 : c.n;
+      if (!n) text('한 마디 남기기 (안 써도 돼요)', P.x + 42, P.y + 704, 15, 500, '#9A9A96');
+      // 한 글자씩 톡 튀어나오며 써짐
+      ctx.font = '500 18px P'; let xx = P.x + 42;
+      for (let j = 0; j < n; j++) {
+        const ch = MSG[j], w = ctx.measureText(ch).width, age = t - charT(j);
+        const s = 1 + .55 * Math.exp(-age * 16), yo = -6 * Math.exp(-age * 18);
+        ctx.save(); ctx.translate(xx + w / 2, P.y + 705 + yo); ctx.scale(s, s); text(ch, 0, 0, 18, 500, INK, 'center'); ctx.restore();
+        xx += w;
+      }
+      if (t < T1.type1 + .6 && (t < T1.type0 || Math.floor(t * 5) % 2 === 0)) { ctx.fillStyle = INK; ctx.fillRect((n ? xx : P.x + 42) + 2, P.y + 691, 2.5, 27); }
     }, dyn: t => t > T1.type0 - .1 && t < T1.type1 + .8 });
-  PH_L.btn = child({ x: P.x + 36, y: P.y + 732, w: 328, h: 64 }, 340, 7, { ta: T1.btn, th: 30, r: 6, side: '#5A5A58',
-    draw: t => { rr(P.x + 36, P.y + 732, 328, 64, 4); ctx.fillStyle = INK; ctx.fill(); text(t > SEND ? '건넸어요' : '건네기', P.x + 200, P.y + 765, 22, 600, '#fff', 'center'); },
-    dyn: t => Math.abs(t - SEND) < .04 });
+  PH_L.btn = child({ x: P.x + 24, y: P.y + 748, w: 352, h: 58 }, 340, 7, { ta: T1.btn, th: 24, r: 29, side: '#5A5A58',
+    draw: t => { rr(P.x + 24, P.y + 748, 352, 58, 29); ctx.fillStyle = t > T1.sel ? INK : '#C9CAC5'; ctx.fill(); text(t > SEND ? '건넸어요' : '건네기', P.x + 200, P.y + 778, 19, 600, '#fff', 'center'); },
+    dyn: t => Math.abs(t - SEND) < .04 || Math.abs(t - T1.sel) < .04 });
   const btnPlace = PH_L.btn.place;
   PH_L.btn.place = t => { btnPlace(t); if (t > SEND && t < SEND + .3) PH_L.btn.grp.position.z -= Math.sin((t - SEND) / .3 * Math.PI) * 26; };
   STEMS.push({ l: dashLine(), get: t => PHONE.grp.visible ? PHONE.wp(30, P.h, -20) : null });
@@ -194,9 +222,10 @@ function build() {
     const m = new THREE.MeshLambertMaterial({ color: '#F4F5F1', side: THREE.DoubleSide });
     PLANE = baseEl({ kind: 'plane', w: 1, h: 1, ta: PLANE0 - .05, tb: PLANE1 + .05, pass: 3, inD: .08, outD: .05 });
     PLANE.inner.add(new THREE.Mesh(g, m), new THREE.LineSegments(new THREE.EdgesGeometry(g, 1), new THREE.LineBasicMaterial({ color: INK })));
-    PLANE.mats.push(m); PLANE.inner.scale.setScalar(1.6);
+    PLANE.mats.push(m); PLANE.w = PLANE.h = 220;
+    PLANE.wp = (u, v, z = 0) => { const c = PLANE.grp.getWorldPosition(V()), rt = V(1, 0, 0).applyQuaternion(camera.quaternion), up = V(0, 1, 0).applyQuaternion(camera.quaternion); return c.add(rt.multiplyScalar(u - 110)).add(up.multiplyScalar(110 - v)); };
     scene.add(PLANE.grp);
-    LINES.plane = dashLine(40, 3, 8, .8);
+    LINES.plane = dashLine(80, 6, 7, 1);
   }
   NOTE = el({ w: 340, h: 100, th: 16, r: 10, ox: 0, oy: 0, ta: PLANE1 + .08, tb: SPIN1, pass: 3,
     draw: () => { card(0, 0, 340, 100, 10, PAPER, false); cover('seonmul', 14, 14, 72); text('딸이 노래를 건넸어요', 102, 38, 19, 600); text('선물 · 멜로망스', 102, 68, 16, 500, SUB); } });
@@ -423,10 +452,11 @@ function build() {
   LINES.typing = null;
 }
 function tileXY(r, k) { return { x: PANEL.x + 50 + k * 154, y: PANEL.y + 168 + r * 236 }; }
+const charT = j => T1.type0 + (j + 1) * (T1.type1 - T1.type0) / MSG.length;
 function caretXY(t) {
-  const n = Math.floor(clamp((t - T1.type0) / (T1.type1 - T1.type0)) * MSG.length);
-  mainCtx.font = '500 22px P';
-  return { x: P.x + 58 + mainCtx.measureText(MSG.slice(0, n)).width, y: P.y + 664, n };
+  const n = Math.floor(clamp((t - T1.type0) / (T1.type1 - T1.type0)) * MSG.length + 1e-6);
+  mainCtx.font = '500 18px P';
+  return { x: P.x + 42 + mainCtx.measureText(MSG.slice(0, n)).width, y: P.y + 704, n };
 }
 // 점 지도
 const MDOTS = []; {

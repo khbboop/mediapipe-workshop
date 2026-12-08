@@ -10,7 +10,7 @@ function cws(t) { const p = V(); for (let k = -4; k <= 4; k++) p.add(carWorld(t 
 function carDir(t) { const d = cws(t + .45).sub(cws(t - .45)); d.y = 0; return d.lengthSq() < 1e-4 ? V(0, 0, -1) : d.normalize(); }
 function chase(t, back, side, up) { const c = cws(t), d = carDir(t), s = V(-d.z, 0, d.x); return c.clone().add(d.clone().multiplyScalar(-back)).add(s.multiplyScalar(side)).add(V(0, up, 0)); }
 function buildCam() {
-  const n = PHF.normal, xa = PHF.xAxis, M = PHF(200, 430, 170), Q = PHF(200, 652, 230), B = PHF(200, 764, 340);
+  const n = PHF.normal, xa = PHF.xAxis, M = PHF(200, 430, 170), Q = PHF(200, 704, 254), B = PHF(200, 777, 366);
   const dn = DPF.normal, dx = DPF.xAxis, G = DPF(300, 657, 363);
   const add = (...vs) => vs.reduce((a, b) => a.clone().add(b), V());
   const mul = (v, s) => v.clone().multiplyScalar(s);
@@ -22,9 +22,11 @@ function buildCam() {
     { t: 3.35, p: V(-300, 1300, 1500), l: V(600, 560, -100), fov: 46, roll: 4 },
     { t: 4.45, p: V(250, 1650, 1550), l: PHF(200, 430, 120), fov: 40 },
     { t: 5.55, p: add(M, mul(xa, -1500), mul(n, 450), V(0, 180, 0)), l: M, fov: 36 },
-    { t: 6.55, p: add(Q, mul(n, 1150), mul(xa, 260), V(0, 140, 0)), l: Q, fov: 28 },
+    { t: 6.15, p: add(Q, mul(n, 1150), mul(xa, 260), V(0, 140, 0)), l: Q, fov: 28 },
+    { t: 6.95, p: add(Q, mul(n, 860), mul(xa, 90), V(0, 80, 0)), l: Q, fov: 27 },
     { t: 7.3, p: add(B, mul(n, 1000), mul(xa, -380), V(0, -120, 0)), l: B.clone().add(V(0, 120, 0)), fov: 30, roll: 5 },
-    { t: 8.35, p: V(1000, 1000, 2150), l: V(1600, 650, 0), fov: 54, roll: -3 },
+    { t: 8.05, p: t => planeAt(t).add(V(-520, 160, 760)), l: t => planeAt(t + .12), fov: 46, roll: -8 },
+    { t: 8.85, p: V(1250, 980, 1900), l: V(1800, 720, 0), fov: 50, roll: -3 },
     { t: 9.35, p: V(1450, 1150, 2450), l: V(2100, 320, 800), fov: 44 },
     { t: 10.5, p: V(2650, 2550, 1020), l: V(2650, 0, 830), fov: 42, up: V(0, 0, -1) },
     { t: 11.6, p: V(1850, 520, 1750), l: V(2650, 60, 700), fov: 34, roll: -4 },
@@ -122,7 +124,7 @@ function updateWorld(t) {
   // 비행기 궤적
   if (t >= PLANE0 && t <= SPIN0) {
     const pts = []; const u = clamp((t - PLANE0) / (PLANE1 - PLANE0));
-    for (let i = 0; i < 40; i++) pts.push(planeAt(PLANE0 + (PLANE1 - PLANE0) * eio(u) * i / 39));
+    for (let i = 0; i < 80; i++) pts.push(planeAt(PLANE0 + (PLANE1 - PLANE0) * pu(u) * i / 79));
     setLine(LINES.plane, pts, clamp((SPIN0 - t) / .4));
   } else setLine(LINES.plane, null);
   SENDS.forEach(s => {
@@ -135,11 +137,15 @@ function updateWorld(t) {
   const n = Math.floor(routeHead(t) * LINES.routeN / 6) * 6;
   LINES.routeW.geometry.setDrawRange(0, n); LINES.routeB.geometry.setDrawRange(0, n);
 }
+// 비행 속도: 버튼에서 확 튀어나가고 도착 전 천천히 내려앉음
+function pu(u) { u = clamp(u); return 1 - Math.pow(1 - u, 2.2) * (1 - u * .0); }
 function planeAt(t) {
-  const a = PH_L.btn.wp(164, 32, 30), b = AV.dad.grp.position.clone();
+  const a = PH_L.btn.wp(176, 29, 30), b = AV.dad.grp.position.clone().add(V(0, 40, 0));
   const u = clamp((t - PLANE0) / (PLANE1 - PLANE0));
-  const c = a.clone().lerp(b, .5).add(V(0, 620, 200));
-  return a.clone().multiplyScalar((1 - u) * (1 - u)).add(c.multiplyScalar(2 * u * (1 - u))).add(b.multiplyScalar(u * u));
+  // 화면 밖(카메라 쪽)으로 튀어나왔다가 높이 솟아 아빠에게 내려앉는 곡선
+  const c1 = a.clone().add(PHF.normal.clone().multiplyScalar(700)).add(V(0, 380, 0)), c2 = b.clone().add(V(-300, 900, 500));
+  const m = 1 - u;
+  return a.clone().multiplyScalar(m * m * m).add(c1.multiplyScalar(3 * m * m * u)).add(c2.multiplyScalar(3 * m * u * u)).add(b.multiplyScalar(u * u * u));
 }
 function sendAt(s, u) {
   const a = AV[s.a].grp.position.clone(), b = AV[s.b].grp.position.clone();
@@ -175,8 +181,9 @@ function placeAll() {
     };
   });
   PLANE.place = t => {
-    const p = planeAt(t), q = planeAt(t + .02);
-    PLANE.grp.position.copy(p); PLANE.grp.lookAt(q); PLANE.grp.rotateZ(Math.sin(t * 9) * .3);
+    const p = planeAt(PLANE0 + (PLANE1 - PLANE0) * pu((t - PLANE0) / (PLANE1 - PLANE0))), q = planeAt(PLANE0 + (PLANE1 - PLANE0) * pu((t + .02 - PLANE0) / (PLANE1 - PLANE0)));
+    PLANE.grp.position.copy(p); PLANE.grp.lookAt(q); PLANE.grp.rotateZ(Math.sin(t * 6) * .35 + ss((t - PLANE0 - .35) / .5) * Math.PI * 2);
+    PLANE.inner.scale.multiplyScalar(3);
   };
   NOTE.place = t => { NOTE.grp.position.copy(AV.dad.grp.position).add(V(0, 230, 40)); yFace(NOTE); };
   FLYC.forEach(o => {
@@ -205,11 +212,12 @@ function defineJobs() {
   job({ t: T1.head, role: 'dau', n: 5, el: PH_L.head });
   job({ t: T1.chips, role: 'dau', n: 6, el: PH_L.rec });
   GRID.forEach((g, i) => job({ t: T1.grid + i * .05, role: i % 2 ? 'dau' : 'all', n: 5, el: PH_L['g' + i] }));
-  job({ t: T1.sel, role: 'dau', n: 8, el: PH_L.sel });
+  job({ t: T1.sel, role: 'dau', n: 14, kind: 'click', el: PH_L.sel, u: 330, v: 27, ripple: .9, lead: .3 });
+  bigRipple(T1.sel, PH_L.sel, 330, 27, 2, 140);
   job({ t: T1.msg, role: 'dau', n: 8, el: PH_L.msg });
   job({ t: T1.btn, role: 'all', n: 6, el: PH_L.btn });
-  job({ t: SEND, role: 'dau', n: 30, kind: 'click', el: PH_L.btn, u: 164, v: 32, ripple: .9, lead: .4 });
-  bigRipple(SEND, PH_L.btn, 164, 32, 4, 260);
+  job({ t: SEND, role: 'dau', n: 30, kind: 'click', el: PH_L.btn, u: 176, v: 29, ripple: .9, lead: .4 });
+  bigRipple(SEND, PH_L.btn, 176, 29, 4, 260);
   job({ t: PLANE1 + .08, role: 'dad', n: 14, kind: 'click', el: AV.dad, u: 66, v: 66, ripple: .8 });
   bigRipple(PLANE1, AV.dad, 66, 66, 3, 200);
   job({ t: PLANE1 + .12, role: 'dad', n: 6, el: NOTE });
@@ -338,7 +346,7 @@ function cursorTarget(c, t) {
     return { x: s.x, y: s.y, k: 170 };
   }
   if (c.role === 'dau' && c.i < 12 && t >= T1.type0 && t <= T1.type1) {
-    const p = caretXY(t), s = scr(PH_L.msg.wp(p.x - (P.x + 36), 64, 2));
+    const p = caretXY(t), s = scr(PH_L.msg.wp(p.x - (P.x + 24), 28, 2));
     return { x: s.x + Math.cos(c.p1 + t * 3) * 40 * c.r0 + 10, y: s.y + Math.sin(c.p2 + t * 3) * 30 * c.r0 + 16, k: 160 };
   }
   for (let i = 0; i < 3; i++) if (c === CARRIERS[i] && t >= HEART[i] && t <= HEART[i] + FLY) { const s = scr(heartAt(i, t).p); return { x: s.x, y: s.y, k: 500 }; }
@@ -509,7 +517,8 @@ function heroes() {
   if (HEROES) return HEROES;
   const heart0 = FLYC.find(o => o.heart === 0);
   HEROES = [
-    { H: SEND, pre: .7, post: 1.5, a: .72, w: .42, set: new Set([PH_L.btn, PLANE, AV.dad, AV.dau, NOTE]), br: t => t < PLANE1 - .1 ? [PH_L.btn, SEND - .7] : [NOTE, PLANE1 - .1] },
+    { H: (T1.type0 + T1.type1) / 2, pre: (T1.type1 - T1.type0) / 2 + .3, post: (T1.type1 - T1.type0) / 2 + .05, set: new Set([PH_L.msg, AV.dau]), br: t => [PH_L.msg, T1.type0 - .3] },
+    { H: SEND, pre: .5, post: 1.75, a: .72, w: .42, set: new Set([PH_L.btn, PLANE, AV.dad, AV.dau, NOTE]), br: t => t < SEND + .15 ? [PH_L.btn, SEND - .5] : t < PLANE1 - .05 ? [PLANE, SEND + .15] : [NOTE, PLANE1 - .05] },
     { H: HEART[0], pre: .55, post: .95, a: .7, w: .4, set: new Set([RCARDS[0], heart0, TILES[0], AV.dad]), br: t => t < HEART[0] + .25 ? [RCARDS[0], HEART[0] - .55] : [TILES[0], HEART[0] + .25] },
     { H: MIX_T, pre: .6, post: 1.4, a: .72, w: .45, set: new Set([DSEL.btn, DSEL.plh, SPH, ...ROWEL]), br: t => t < MIX_T + .45 ? [DSEL.btn, MIX_T - .6] : [DSEL.plh, MIX_T + .45] },
     { H: PINS[0].hit, pre: .6, post: 1.3, a: .7, w: .42, set: new Set([PINEL[0], RPL[0], CARBOX, ...RK.map(k => AV[k])]), br: t => t < PINS[0].hit + .15 ? [PINEL[0], PINS[0].hit - .6] : [RPL[0], PINS[0].hit + .15] },

@@ -30,6 +30,25 @@ for H in HITS:
     # 음악은 잠깐 물러섬
     dk = 1 - .45 * np.exp(-((np.arange(len(x)) / sr - H - .25) / .35) ** 2)
     duck *= dk
+# 타이핑: 글자마다 짧은 키 클릭
+MSGN, T0, T1 = 13, 5.7, 6.95
+for k in range(MSGN):
+    tt = T0 + (k + 1) * (T1 - T0) / MSGN
+    m = int(.05 * sr); t = np.arange(m) / sr
+    c = lfilter(*butter(2, [2500 / (sr / 2), 7000 / (sr / 2)], 'band'), rng.standard_normal(m)) * np.exp(-t * 140) * .5
+    c += np.sin(2 * np.pi * 1900 * t) * np.exp(-t * 90) * .06
+    j = int(tt * sr); fx[j:j + m] += c[:, None] * (1 if k % 2 else .8)
+# 종이비행기: 좌→우로 지나가는 긴 바람 소리
+a, b = int(7.55 * sr), int(8.75 * sr); n = b - a
+nz = rng.standard_normal(n); seg = np.zeros(n)
+for k in range(8):
+    p, q = k * n // 8, (k + 1) * n // 8
+    f = 1200 + 2600 * np.sin(np.pi * (k + .5) / 8)
+    seg[p:q] = lfilter(*butter(2, [f * .6 / (sr / 2), f * 1.5 / (sr / 2)], 'band'), nz)[p:q]
+env = np.sin(np.pi * np.linspace(0, 1, n)) ** 1.5 * .3
+pan = np.linspace(0, 1, n)
+fx[a:b, 0] += seg * env * np.cos(pan * np.pi / 2) * 1.3
+fx[a:b, 1] += seg * env * np.sin(pan * np.pi / 2) * 1.3
 x[:, 0] *= duck; x[:, 1] *= duck
 x += fx
 x /= max(1, np.abs(x).max() / .97)

@@ -25,14 +25,20 @@ const S1 = 2 * BAR, S2 = 5 * BAR, S3 = 7 * BAR, S4 = 11 * BAR, S5 = 14 * BAR;
 const cv = document.getElementById('c');
 const ctx = cv.getContext('2d');
 
+// 흑백 스케치 버전: 가족은 색 대신 '칠하는 방식'으로 구분
+//   아빠 = 검정으로 꽉 채움 / 엄마 = 흰 바탕 + 실선 / 딸 = 회색 / 아들 = 흰 바탕 + 점선
+const INK = '#151515', SUB = '#6B6B68', BG = '#E6E7E3', PAPER = '#EEEFEB';
 const ROLE = {
-  dad: { name: '아빠', cur: '#3D78FF', pas: '#8FB8FF', face: 'face-dad' },
-  mom: { name: '엄마', cur: '#FF6A55', pas: '#FFB7A8', face: 'face-mom' },
-  dau: { name: '딸',   cur: '#8A60FF', pas: '#B9A2FF', face: 'face-daughter' },
-  son: { name: '아들', cur: '#10B98C', pas: '#8EE3CF', face: 'face-bro' },
+  dad: { name: '아빠', en: 'FATHER',   cur: INK, pas: INK, fill: INK,       tagTxt: '#fff', dash: [],     face: 'face-dad' },
+  mom: { name: '엄마', en: 'MOTHER',   cur: INK, pas: INK, fill: '#FFFFFF', tagTxt: INK,    dash: [],     face: 'face-mom' },
+  dau: { name: '딸',   en: 'DAUGHTER', cur: INK, pas: INK, fill: '#9A9A96', tagTxt: '#fff', dash: [],     face: 'face-daughter' },
+  son: { name: '아들', en: 'SON',      cur: INK, pas: INK, fill: '#FFFFFF', tagTxt: INK,    dash: [3, 3], face: 'face-bro' },
 };
 const RK = ['dad', 'mom', 'dau', 'son'];
-const INK = '#2B2433', SUB = '#7A7488', BG = '#F4F5F8';
+const MONO = '"JetBrains Mono", "DejaVu Sans Mono", monospace';
+function mono(s, x, y, size = 13, color = INK, align = 'left', weight = 400) {
+  ctx.font = `${weight} ${size}px ${MONO}`; ctx.fillStyle = color; ctx.textAlign = align; ctx.textBaseline = 'middle'; ctx.fillText(s, x, y);
+}
 
 // =====================================================================
 //  유틸
@@ -81,44 +87,129 @@ async function loadAssets() {
   await Promise.all(IMG_LIST.map(n => new Promise((res, rej) => {
     const im = new Image(); im.onload = () => { IMG[n.replace(/\.(png|jpg)$/, '')] = im; res(); }; im.onerror = rej; im.src = 'assets/' + n;
   })));
+  // 사진/아이콘 → 윤곽선 스케치
+  for (const k of Object.keys(IMG)) if (k !== 'echonode-logo') SK[k] = sketchify(IMG[k], k.startsWith('c-') ? 2.2 : 1.6);
+}
+const SK = {};
+// 소벨 윤곽선 추출: 검은 선만 남긴 투명 캔버스
+function sketchify(img, thr = 2) {
+  const S = 360, w = S, h = Math.round(S * img.height / img.width);
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const x = c.getContext('2d', { willReadFrequently: true });
+  x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); x.drawImage(img, 0, 0, w, h);
+  const d = x.getImageData(0, 0, w, h), p = d.data;
+  const g = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) g[i] = (p[i * 4] * .3 + p[i * 4 + 1] * .59 + p[i * 4 + 2] * .11);
+  // 가벼운 블러
+  const b = new Float32Array(w * h);
+  for (let yy = 1; yy < h - 1; yy++) for (let xx = 1; xx < w - 1; xx++) {
+    let s = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) s += g[(yy + dy) * w + xx + dx]; b[yy * w + xx] = s / 9;
+  }
+  const out = x.createImageData(w, h), o = out.data;
+  // 밝기 차이로 임계값 자동 설정
+  const mags = new Float32Array(w * h); let sum = 0, cnt = 0;
+  for (let yy = 1; yy < h - 1; yy++) for (let xx = 1; xx < w - 1; xx++) {
+    const i = yy * w + xx;
+    const gx = -b[i - w - 1] - 2 * b[i - 1] - b[i + w - 1] + b[i - w + 1] + 2 * b[i + 1] + b[i + w + 1];
+    const gy = -b[i - w - 1] - 2 * b[i - w] - b[i - w + 1] + b[i + w - 1] + 2 * b[i + w] + b[i + w + 1];
+    mags[i] = Math.hypot(gx, gy); sum += mags[i]; cnt++;
+  }
+  const T = sum / cnt * thr;
+  for (let i = 0; i < w * h; i++) if (mags[i] > T) { o[i * 4] = 21; o[i * 4 + 1] = 21; o[i * 4 + 2] = 21; o[i * 4 + 3] = clamp((mags[i] - T) / T * 2.5) * 255; }
+  x.clearRect(0, 0, w, h); x.putImageData(out, 0, 0);
+  return c;
 }
 
 // =====================================================================
 //  그리기 기본 도형
 // =====================================================================
 function rr(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); }
-function shadowed(fn, blur = 40, oy = 14, a = .10) {
-  ctx.save(); ctx.shadowColor = `rgba(43,36,51,${a})`; ctx.shadowBlur = blur; ctx.shadowOffsetY = oy; fn(); ctx.restore();
+// 평면 그래픽: 그림자 대신 바탕색으로 덮고 가는 선으로 테두리
+function shadowed(fn) { ctx.save(); fn(); ctx.restore(); ctx.lineWidth = 1.5; ctx.strokeStyle = INK; ctx.stroke(); }
+function card(x, y, w, h, r = 24, fill = PAPER, sh = true) {
+  rr(x, y, w, h, Math.min(r, 10)); ctx.fillStyle = fill.startsWith('#F') && fill !== '#FFFFFF' ? PAPER : PAPER; ctx.fill();
+  ctx.lineWidth = 1.5; ctx.strokeStyle = INK; ctx.stroke();
+  if (sh) handles(x, y, w, h);
 }
-function card(x, y, w, h, r = 24, fill = '#fff', sh = true) {
-  if (sh) shadowed(() => { rr(x, y, w, h, r); ctx.fillStyle = fill; ctx.fill(); });
-  else { rr(x, y, w, h, r); ctx.fillStyle = fill; ctx.fill(); }
+function handles(x, y, w, h, s = 7) {
+  ctx.fillStyle = INK;
+  [[x, y], [x + w, y], [x, y + h], [x + w, y + h]].forEach(([a, b]) => ctx.fillRect(a - s / 2, b - s / 2, s, s));
 }
+function roleStroke(k, w = 2) { ctx.setLineDash(k === 'son' ? [4, 4] : k === 'dau' ? [10, 4] : []); ctx.lineWidth = k === 'dad' ? w * 1.8 : w; ctx.strokeStyle = INK; }
 function text(s, x, y, size, weight = 500, color = INK, align = 'left') {
   ctx.font = `${weight} ${size}px P`; ctx.fillStyle = color; ctx.textAlign = align; ctx.textBaseline = 'middle';
   ctx.fillText(s, x, y);
 }
+// 앨범 표지: 윤곽선 스케치 + 가는 테두리. ring = 보낸 가족(역할 키) 표시
 function cover(name, x, y, s, r = 12, ring = null, sh = true) {
-  if (sh) shadowed(() => { rr(x, y, s, s, r); ctx.fillStyle = '#fff'; ctx.fill(); }, 20, 8, .14);
-  ctx.save(); rr(x, y, s, s, r); ctx.clip(); ctx.drawImage(IMG['c-' + name], x, y, s, s); ctx.restore();
-  if (ring) { rr(x - 4, y - 4, s + 8, s + 8, r + 4); ctx.lineWidth = 4; ctx.strokeStyle = ring; ctx.stroke(); }
+  ctx.fillStyle = PAPER; ctx.fillRect(x, y, s, s);
+  ctx.drawImage(SK['c-' + name], x, y, s, s);
+  ctx.lineWidth = 1.2; ctx.strokeStyle = INK; ctx.strokeRect(x, y, s, s);
+  if (ring) { ctx.save(); roleStroke(ring, 1.4); ctx.strokeRect(x - 5, y - 5, s + 10, s + 10); ctx.restore(); dot(ring, x + s + 5, y - 5, 5); }
+}
+// 가족 표식: ● 아빠 / ○ 엄마 / ◍ 딸(회색) / ◌ 아들(점선)
+function dot(k, x, y, r) {
+  ctx.save(); ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fillStyle = ROLE[k].fill; ctx.fill();
+  ctx.setLineDash(k === 'son' ? [2, 2] : []); ctx.lineWidth = 1.3; ctx.strokeStyle = INK; ctx.stroke(); ctx.restore();
 }
 function avatar(role, x, y, r, ringW = 5) {
-  shadowed(() => { ctx.beginPath(); ctx.arc(x, y, r + ringW, 0, 7); ctx.fillStyle = ROLE[role].pas; ctx.fill(); }, 30, 10, .16);
-  ctx.beginPath(); ctx.arc(x, y, r + 1, 0, 7); ctx.fillStyle = '#fff'; ctx.fill();
-  ctx.save(); ctx.beginPath(); ctx.arc(x, y, r - 2, 0, 7); ctx.clip();
-  ctx.drawImage(IMG[ROLE[role].face], x - r, y - r, r * 2, r * 2); ctx.restore();
+  ctx.beginPath(); ctx.arc(x, y, r + ringW + 2, 0, 7); ctx.fillStyle = PAPER; ctx.fill();
+  ctx.save(); roleStroke(role, 1.5); ctx.beginPath(); ctx.arc(x, y, r + ringW, 0, 7); ctx.stroke(); ctx.restore();
+  ctx.save(); ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.clip();
+  ctx.drawImage(SK[ROLE[role].face], x - r, y - r, r * 2, r * 2); ctx.restore();
+  ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.lineWidth = 1; ctx.strokeStyle = INK; ctx.stroke();
+  // 십자 기준선
+  ctx.save(); ctx.globalAlpha *= .5; ctx.lineWidth = 1; ctx.beginPath();
+  ctx.moveTo(x - r - ringW - 14, y); ctx.lineTo(x - r - ringW - 4, y); ctx.moveTo(x + r + ringW + 4, y); ctx.lineTo(x + r + ringW + 14, y);
+  ctx.stroke(); ctx.restore();
 }
 function chip(role, x, y, label) {
   ctx.font = '600 15px P'; const w = ctx.measureText(label).width + 34;
-  rr(x, y - 14, w, 28, 14); ctx.fillStyle = ROLE[role].pas + '55'; ctx.fill();
-  ctx.beginPath(); ctx.arc(x + 14, y, 5, 0, 7); ctx.fillStyle = ROLE[role].cur; ctx.fill();
+  rr(x, y - 13, w, 26, 3); ctx.fillStyle = PAPER; ctx.fill(); ctx.lineWidth = 1; ctx.strokeStyle = INK; ctx.stroke();
+  dot(role, x + 13, y, 5);
   text(label, x + 24, y + 1, 15, 600, INK);
   return w;
 }
 // 3D 그라디언트 구: 가족 색이 섞여 돈다
+// 와이어프레임 구: 경선이 돌고, 함께한 가족 수만큼 점묘가 짙어짐
+const STIP = []; { const r3 = mulberry(5); for (let i = 0; i < 900; i++) { const a = r3() * 6.283, d = Math.sqrt(r3()); STIP.push([Math.cos(a) * d, Math.sin(a) * d, r3(), Math.floor(r3() * 4)]); } }
 function sphere(cx, cy, r, roles, t, weights) {
   if (r <= 1) return;
+  ctx.save();
+  // 바닥 해칭 그림자
+  ctx.save(); ctx.beginPath(); ctx.ellipse(cx, cy + r * 1.1, r * .85, r * .16, 0, 0, 7); ctx.clip();
+  ctx.lineWidth = 1; ctx.strokeStyle = INK; ctx.globalAlpha *= .5;
+  for (let k = -r; k < r; k += 7) { ctx.beginPath(); ctx.moveTo(cx + k, cy + r * .9); ctx.lineTo(cx + k + 40, cy + r * 1.3); ctx.stroke(); }
+  ctx.restore();
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7); ctx.fillStyle = PAPER; ctx.fill();
+  ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7); ctx.clip();
+  // 점묘: 가족별 점 (가중치만큼 보임)
+  for (const [px, py, q, k] of STIP) {
+    const w = weights ? weights[k] : 1; if (q > w) continue;
+    const lit = (px + .35) * (px + .35) + (py + .45) * (py + .45); // 왼쪽 위가 밝음
+    if (q * 1.4 > lit) continue;
+    ctx.fillStyle = ROLE[RK[k]].fill === '#FFFFFF' ? INK : ROLE[RK[k]].fill;
+    ctx.fillRect(cx + px * r - 1.2, cy + py * r - 1.2, 2.4, 2.4);
+  }
+  // 경선 (회전) + 위선
+  ctx.lineWidth = 1; ctx.strokeStyle = INK;
+  for (let m = 0; m < 6; m++) {
+    const ph = (t * .6 + m / 6) % 1, rx = Math.abs(Math.cos(ph * Math.PI)) * r;
+    ctx.globalAlpha = .55; ctx.beginPath(); ctx.ellipse(cx, cy, Math.max(rx, .5), r, 0, 0, 7); ctx.stroke();
+  }
+  for (let l = -2; l <= 2; l++) {
+    const yy = cy + l * r * .33, rx = Math.sqrt(Math.max(0, r * r - (yy - cy) * (yy - cy)));
+    ctx.beginPath(); ctx.ellipse(cx, yy, rx, rx * .18, 0, 0, 7); ctx.stroke();
+  }
+  ctx.restore();
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7); ctx.lineWidth = 1.8; ctx.strokeStyle = INK; ctx.stroke();
+  // 지름 치수선
+  ctx.globalAlpha *= .7; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(cx - r, cy + r + 26); ctx.lineTo(cx + r, cy + r + 26);
+  ctx.moveTo(cx - r, cy + r + 20); ctx.lineTo(cx - r, cy + r + 32); ctx.moveTo(cx + r, cy + r + 20); ctx.lineTo(cx + r, cy + r + 32); ctx.stroke();
+  mono(`Ø ${Math.round(r * 2)}`, cx, cy + r + 42, 12, INK, 'center');
+  ctx.restore();
+}
+function sphereColorOLD(cx, cy, r, roles, t, weights) {
   ctx.save();
   // 바닥 그림자
   const g0 = ctx.createRadialGradient(cx, cy + r * 1.08, 0, cx, cy + r * 1.08, r * .9);
@@ -152,7 +243,7 @@ function bezier(p0, p1, p2, u) {
 //  kind: build(선택 박스 + 클릭) / click / drag(박스 드래그) / follow(경로 따라가기)
 // =====================================================================
 const JOBS = [];
-function job(o) { JOBS.push(Object.assign({ n: 8, lead: .38, hold: .22, kind: 'build', box: true, ripple: .5 }, o)); }
+function job(o) { const j = Object.assign({ n: 8, lead: .38, hold: .22, kind: 'build', box: true, ripple: .5 }, o); if (j.kind !== 'drag') j.n = Math.max(1, Math.round(j.n * .42)); JOBS.push(j); }
 const RIP = [];  // 예약된 큰 파동 {t,x,y,role,big}
 function bigRipple(t, x, y, role = 'all', n = 3) { RIP.push({ t, x, y, role, big: n }); }
 
@@ -318,7 +409,7 @@ bigRipple(BURST, CEN.x, 400, 'all', 4);
 // =====================================================================
 //  커서
 // =====================================================================
-const NC = 240;
+const NC = 96;
 const CUR = [];
 for (let i = 0; i < NC; i++) {
   const ang = R(0, Math.PI * 2), dist = R(1150, 1500);
@@ -331,8 +422,8 @@ for (let i = 0; i < NC; i++) {
   });
 }
 // 특수 역할 커서: 타일 끌기(딸), 보관함으로 나르기(아빠)
-const DRAGGER = CUR[4 * 37 + 2];
-const CARRIERS = [CUR[4 * 33], CUR[4 * 34], CUR[4 * 35]];
+const DRAGGER = CUR[4 * 17 + 2];
+const CARRIERS = [CUR[4 * 13], CUR[4 * 14], CUR[4 * 15]];
 [DRAGGER, ...CARRIERS].forEach(c => c.special = true);
 // 작업 배정
 (function assign() {
@@ -429,7 +520,7 @@ function cursorTarget(c, t) {
   }
   // 특수 동작: 타일 끌기, 타이핑, 비행기
   if (c === DRAGGER && t >= PICK_T0 && t <= PICK_T1) return Object.assign(pickPos(t), { k: 400 });
-  if (c.role === 'dau' && c.i % 4 === 2 && c.i < 60 && t >= TYPE0 && t <= TYPE1) {
+  if (c.role === 'dau' && c.i < 40 && t >= TYPE0 && t <= TYPE1) {
     const p = caretXY(t); return { x: p.x + Math.cos(c.p1 + t * 3) * 46 * c.r0 + 10, y: p.y + Math.sin(c.p2 + t * 3) * 34 * c.r0 + 16, k: 160 };
   }
   if (c.role === 'dau' && c.i % 8 === 2 && t >= PLANE0 && t <= PLANE1 + .1) {
@@ -501,68 +592,122 @@ function flyPos(i, t) {
 // =====================================================================
 //  배경 + 파동
 // =====================================================================
+
+
+const SCN = [[0, '00', 'FAMILY'], [S1, '01', 'GIVE'], [S2, '02', 'KEEP'], [S3, '03', 'TOGETHER'], [S4, '04', 'REMEMBER'], [S5, '05', 'ECHO']];
+function sceneAt(t) { let s = SCN[0]; for (const c of SCN) if (t >= c[0]) s = c; return s; }
 function background(t) {
   ctx.fillStyle = BG; ctx.fillRect(0, 0, W, H);
-  const blobs = [['dad', .12, .18], ['dau', .88, .14], ['son', .10, .92], ['mom', .92, .88]];
-  blobs.forEach(([k, x, y], i) => {
-    const bx = (x + Math.sin(t * .3 + i) * .03) * W, by = (y + Math.cos(t * .27 + i) * .03) * H;
-    const g = ctx.createRadialGradient(bx, by, 0, bx, by, W * .55);
-    g.addColorStop(0, ROLE[k].pas + '30'); g.addColorStop(1, ROLE[k].pas + '00');
-    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-  });
-}
-const SPAWNED = [];
-function ripples(t) {
-  // 작은 파동: 커서 클릭
-  ctx.save();
-  for (const c of CUR) for (const k of c.clicks) {
-    const age = t - k.t; if (age < 0 || age > .75) continue;
-    const u = eo(age / .75);
-    // 클릭 위치는 배정된 지점
-    ctx.beginPath(); ctx.arc(k.x, k.y, 6 + u * 54, 0, 7);
-    ctx.strokeStyle = ROLE[k.role].cur; ctx.globalAlpha = (1 - u) * .45; ctx.lineWidth = 2; ctx.stroke();
+  // 모눈 (가는 선 40px, 굵은 선 200px)
+  ctx.save(); ctx.strokeStyle = INK; ctx.lineWidth = 1;
+  ctx.globalAlpha = .045; ctx.beginPath();
+  for (let x = 40; x < W; x += 40) { ctx.moveTo(x + .5, 0); ctx.lineTo(x + .5, H); }
+  for (let y = 40; y < H; y += 40) { ctx.moveTo(0, y + .5); ctx.lineTo(W, y + .5); }
+  ctx.stroke();
+  ctx.globalAlpha = .22; ctx.beginPath();
+  for (let x = 160; x < W; x += 400) for (let y = 140; y < H; y += 400) {
+    ctx.moveTo(x - 6, y + .5); ctx.lineTo(x + 7, y + .5); ctx.moveTo(x + .5, y - 6); ctx.lineTo(x + .5, y + 7);
   }
-  // 큰 파동
+  ctx.stroke();
+  // 눈금자
+  ctx.globalAlpha = .5; ctx.beginPath();
+  for (let x = 0; x < W; x += 20) { const l = x % 200 === 0 ? 12 : x % 100 === 0 ? 8 : 4; ctx.moveTo(x + .5, 0); ctx.lineTo(x + .5, l); ctx.moveTo(x + .5, H); ctx.lineTo(x + .5, H - l); }
+  for (let y = 0; y < H; y += 20) { const l = y % 200 === 0 ? 12 : y % 100 === 0 ? 8 : 4; ctx.moveTo(0, y + .5); ctx.lineTo(l, y + .5); ctx.moveTo(W, y + .5); ctx.lineTo(W - l, y + .5); }
+  ctx.stroke(); ctx.restore();
+  // 지금 장면에서 찍힌 클릭이 점으로 남음 (기록 아카이브)
+  const s0 = sceneAt(t)[0];
+  ctx.save(); ctx.fillStyle = INK; ctx.globalAlpha = .5;
+  for (const c of CUR) for (const k of c.clicks) if (k.t >= s0 && k.t <= t) ctx.fillRect(k.x - 1.5, k.y - 1.5, 3, 3);
+  ctx.restore();
+}
+// 화면 가장자리 타이포 (FIG 번호, 시간 코드, 범례)
+function frameType(t) {
+  const a = clamp((t - .25) / .3); if (a <= 0) return;
+  ctx.save(); ctx.globalAlpha = a;
+  const [, num, en] = sceneAt(t);
+  text('FIG.', 44, 52, 40, 600, INK);
+  text(num, 124, 84, 40, 600, INK);
+  mono(`${en}`, 182, 86, 14, INK);
+  mono('ECHO NOD — FAMILY SOUND ARCHIVE', W - 44, 40, 13, INK, 'right');
+  mono(`128 BPM   ${('0' + Math.floor(t)).slice(-2)}:${('0' + Math.floor((t % 1) * 100)).slice(-2)}   FRAME ${String(Math.round(t * 30)).padStart(4, '0')}/0900`, W - 44, 60, 13, INK, 'right');
+  mono('SEOUL — 2026', W - 44, 80, 13, SUB, 'right');
+  // 장면 목차
+  let x = 44;
+  SCN.slice(1, 5).forEach(([st, n, e]) => {
+    const on = t >= st && t < st + (st === S4 ? S5 - S4 : 9);
+    const cur = sceneAt(t)[1] === n;
+    ctx.fillStyle = INK; if (cur) ctx.fillRect(x, H - 47, 9, 9); else { ctx.lineWidth = 1; ctx.strokeStyle = INK; ctx.strokeRect(x + .5, H - 46.5, 8, 8); }
+    mono(`${n} ${e}`, x + 16, H - 42, 13, cur ? INK : SUB);
+    ctx.font = `400 13px ${MONO}`; x += ctx.measureText(`${n} ${e}`).width + 46;
+  });
+  // 범례
+  let lx = W - 44;
+  [...RK].reverse().forEach(k => {
+    ctx.font = `400 13px ${MONO}`; const label = `${ROLE[k].name} ${ROLE[k].en}`;
+    ctx.font = '500 14px P'; const tw = ctx.measureText(ROLE[k].name).width;
+    ctx.font = `400 13px ${MONO}`; const ew = ctx.measureText(ROLE[k].en).width;
+    lx -= tw + ew + 8;
+    text(ROLE[k].name, lx, H - 42, 14, 600, INK); mono(ROLE[k].en, lx + tw + 6, H - 41, 12, SUB);
+    lx -= 24;
+    ctx.save(); ctx.translate(lx, H - 52); ctx.scale(.75, .75); cursorGlyph(k); ctx.restore();
+    lx -= 22;
+  });
+  ctx.restore();
+}
+function ripples(t) {
+  ctx.save(); ctx.strokeStyle = INK;
+  for (const c of CUR) for (const k of c.clicks) {
+    const age = t - k.t; if (age < 0 || age > .7) continue;
+    const u = eo(age / .7);
+    ctx.beginPath(); ctx.arc(k.x, k.y, 5 + u * 44, 0, 7);
+    ctx.globalAlpha = (1 - u) * .6; ctx.lineWidth = 1; ctx.stroke();
+  }
   for (const r of RIP) {
     for (let n = 0; n < r.big; n++) {
-      const age = t - r.t - n * .09; if (age < 0 || age > 1.3) continue;
-      const u = eo(age / 1.3);
-      const col = r.role === 'all' ? ROLE[RK[n % 4]].cur : ROLE[r.role].cur;
-      ctx.beginPath(); ctx.arc(r.x, r.y, 20 + u * (260 + n * 40), 0, 7);
-      ctx.strokeStyle = col; ctx.globalAlpha = (1 - u) * .5; ctx.lineWidth = 2.5; ctx.stroke();
+      const age = t - r.t - n * .1; if (age < 0 || age > 1.4) continue;
+      const u = eo(age / 1.4);
+      ctx.setLineDash(n % 2 ? [3, 6] : []);
+      ctx.beginPath(); ctx.arc(r.x, r.y, 16 + u * (240 + n * 50), 0, 7);
+      ctx.globalAlpha = (1 - u) * .55; ctx.lineWidth = n === 0 ? 1.5 : 1; ctx.stroke();
     }
   }
   ctx.restore();
 }
-// 선택 박스 (피그마처럼)
-function selBox(x, y, w, h, col, a) {
-  if (a <= 0) return;
+// 선택 박스: 가는 선 + 꽉 찬 모서리 사각형 + 치수 표기
+let OBJ_ID = 0;
+function selBox(x, y, w, h, a, id) {
+  if (a <= 0 || w < 2 || h < 2) return;
   ctx.save(); ctx.globalAlpha = a;
-  ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.strokeRect(x, y, w, h);
-  ctx.fillStyle = col + '10'; ctx.fillRect(x, y, w, h);
-  [[x, y], [x + w, y], [x, y + h], [x + w, y + h]].forEach(([hx, hy]) => {
-    ctx.fillStyle = '#fff'; ctx.fillRect(hx - 5, hy - 5, 10, 10); ctx.strokeRect(hx - 5, hy - 5, 10, 10);
-  });
+  ctx.strokeStyle = INK; ctx.lineWidth = 1; ctx.strokeRect(x + .5, y + .5, w, h);
+  handles(x, y, w, h, 8);
+  mono(`${Math.round(w)} × ${Math.round(h)}`, x + w / 2, y + h + 16, 11, INK, 'center');
+  mono(`OBJ-${String(id).padStart(3, '0')}`, x, y - 12, 11, INK, 'left');
   ctx.restore();
 }
 function boxes(t) {
-  for (const j of JOBS) {
-    if (!j.box || j.kind === 'click') continue;
-    const col = ROLE[j.who[0] ? j.who[0].role : 'dad'].cur;
+  JOBS.forEach((j, idx) => {
+    if (!j.box || j.kind === 'click') return;
     if (j.kind === 'drag') {
-      const c = j.who[0]; if (!c) continue;
-      if (t < j.t - j.lead || t > j.t + .45) continue;
+      const c = j.who[0]; if (!c) return;
+      if (t < j.t - j.lead || t > j.t + .45) return;
       const a = t > j.t ? clamp((j.t + .45 - t) / .25) : 1;
-      selBox(j.x, j.y, Math.max(0, c.x - j.x), Math.max(0, c.y - j.y), col, a);
-      continue;
+      selBox(j.x, j.y, Math.max(0, c.x - j.x), Math.max(0, c.y - j.y), a, idx);
+      return;
     }
-    if (t < j.t - .22 || t > j.t + .38) continue;
+    if (t < j.t - .22 || t > j.t + .38) return;
     const a = Math.min(clamp((t - (j.t - .22)) / .1), clamp((j.t + .38 - t) / .14));
-    selBox(j.x, j.y, j.w, j.h, col, a);
-  }
+    selBox(j.x, j.y, j.w, j.h, a, idx);
+  });
 }
-// 커서 그리기
+// 커서: 아빠 검정 / 엄마 흰색 / 딸 회색 / 아들 흰색+점선
 const ARROW = new Path2D('M0 0 L0 23 L6 17.5 L10 26.5 L14 25 L10 16 L17.5 16 Z');
+function cursorGlyph(k) {
+  ctx.fillStyle = ROLE[k].fill; ctx.fill(ARROW);
+  ctx.setLineDash(ROLE[k].dash); ctx.lineWidth = 1.4; ctx.lineJoin = 'round';
+  ctx.strokeStyle = k === 'dad' ? PAPER : INK; ctx.stroke(ARROW);
+  if (k === 'dad') { ctx.setLineDash([]); ctx.lineWidth = .8; ctx.strokeStyle = INK; }
+  ctx.setLineDash([]);
+}
 function drawCursors(t) {
   for (const c of CUR) {
     let alpha = 1;
@@ -572,17 +717,15 @@ function drawCursors(t) {
       else alpha = clamp((t - BURST) / .15) * clamp((d - 120) / 200) * clamp((29.6 - t) / .5);
     }
     if (alpha <= 0) continue;
-    let sc = 1.22;
+    let sc = 1.3;
     for (const k of c.clicks) { const a = t - k.t; if (a >= 0 && a < .14) sc *= 1 - .25 * Math.sin(a / .14 * Math.PI); }
     ctx.save(); ctx.globalAlpha = alpha; ctx.translate(c.x, c.y); ctx.scale(sc, sc);
-    ctx.shadowColor = 'rgba(30,20,60,.25)'; ctx.shadowBlur = 6; ctx.shadowOffsetY = 2;
-    ctx.fillStyle = ROLE[c.role].cur; ctx.fill(ARROW);
-    ctx.shadowColor = 'transparent';
-    ctx.lineWidth = 1.6; ctx.strokeStyle = '#fff'; ctx.stroke(ARROW);
+    cursorGlyph(c.role);
     if (c.tag) {
-      ctx.font = '600 13px P'; const nm = ROLE[c.role].name; const tw = ctx.measureText(nm).width + 14;
-      rr(15, 22, tw, 21, 6); ctx.fillStyle = ROLE[c.role].cur; ctx.fill();
-      ctx.fillStyle = '#fff'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.fillText(nm, 22, 33);
+      ctx.font = '600 12px P'; const nm = ROLE[c.role].name; const tw = ctx.measureText(nm).width + 12;
+      ctx.beginPath(); ctx.rect(15, 22, tw, 19); ctx.fillStyle = ROLE[c.role].fill; ctx.fill();
+      ctx.setLineDash(ROLE[c.role].dash); ctx.lineWidth = 1; ctx.strokeStyle = INK; ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = ROLE[c.role].tagTxt; ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.fillText(nm, 21, 32);
     }
     ctx.restore();
   }
@@ -631,8 +774,8 @@ function scene1(t) {
   const px = lerp(P.x, P2X, eio((t - S2) / .3));
   const showP = t >= S1 + .45;
   if (showP) withLife(t, S1 + .45, Infinity, px + P.w / 2, P.y + P.h / 2, () => {
-    shadowed(() => { rr(px, P.y, P.w, P.h, 54); ctx.fillStyle = '#fff'; ctx.fill(); }, 60, 24, .14);
-    rr(px, P.y, P.w, P.h, 54); ctx.lineWidth = 3; ctx.strokeStyle = '#E2E4EC'; ctx.stroke();
+    shadowed(() => { rr(px, P.y, P.w, P.h, 54); ctx.fillStyle = PAPER; ctx.fill(); });
+    rr(px, P.y, P.w, P.h, 54); ctx.lineWidth = 3; ctx.strokeStyle = INK; ctx.stroke();
     rr(px + P.w / 2 - 60, P.y + 18, 120, 30, 15); ctx.fillStyle = '#1E1A26'; ctx.fill();
     rr(px + P.w / 2 - 70, P.y + P.h - 22, 140, 6, 3); ctx.fillStyle = '#D9DBE3'; ctx.fill();
   }, .3);
@@ -661,7 +804,7 @@ function scene1(t) {
   if (t > PICK_T0 && t < PICK_T1) {
     const p = pickPos(t);
     ctx.save(); ctx.globalAlpha = .9; ctx.translate(p.x, p.y); ctx.rotate(Math.sin((t - PICK_T0) * 12) * .06);
-    cover('seonmul', -46, -46, 92, 14, ROLE.dau.pas); ctx.restore();
+    cover('seonmul', -46, -46, 92, 14, 'dau'); ctx.restore();
   }
   // 선택된 곡 카드
   withLife(t, PICK_T1, END, P.x + 200, P.y + 525, () => {
@@ -682,9 +825,7 @@ function scene1(t) {
   withLife(t, S1 + 2.85, END, P.x + 200, P.y + 764, () => {
     const press = t > SEND && t < SEND + .25 ? 1 - .06 * Math.sin((t - SEND) / .25 * Math.PI) : 1;
     ctx.save(); ctx.translate(P.x + 200, P.y + 764); ctx.scale(press, press); ctx.translate(-P.x - 200, -P.y - 764);
-    const g = ctx.createLinearGradient(P.x + 36, 0, P.x + 364, 0);
-    g.addColorStop(0, '#9C7BFF'); g.addColorStop(1, '#7FA6FF');
-    rr(P.x + 36, P.y + 732, 328, 64, 32); ctx.fillStyle = g; ctx.fill();
+    rr(P.x + 36, P.y + 732, 328, 64, 4); ctx.fillStyle = INK; ctx.fill();
     text(t > SEND ? '건넸어요' : '건네기', P.x + 200, P.y + 765, 22, 600, '#fff', 'center');
     ctx.restore();
   });
@@ -695,7 +836,7 @@ function scene1(t) {
       const q = planePos(t - k * .025); if (t - k * .025 < PLANE0) break;
       ctx.beginPath(); ctx.arc(q.x, q.y, 6 - k * .35, 0, 7); ctx.fillStyle = ROLE.dau.pas; ctx.globalAlpha = 1 - k / 14; ctx.fill(); ctx.globalAlpha = 1;
     }
-    ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.ang + .6); ctx.drawImage(IMG.t3_give_plane, -60, -60, 120, 120); ctx.restore();
+    ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.ang + .6); ctx.drawImage(SK.t3_give_plane, -60, -60, 120, 120); ctx.restore();
   }
   // 아빠에게 도착 알림
   withLife(t, PLANE1 + .08, END, NOTE.x + NOTE.w / 2, NOTE.y + NOTE.h / 2, () => {
@@ -715,7 +856,7 @@ function scene1(t) {
     ctx.beginPath();
     for (let k = 0; k <= 40; k++) { const q = bezier(a, mid, b, k / 40 * u); k ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y); }
     ctx.stroke(); ctx.restore();
-    if (u < 1) { const q = bezier(a, mid, b, u); cover(s.song, q.x - 32, q.y - 32, 64, 12, ROLE[s.a].pas); }
+    if (u < 1) { const q = bezier(a, mid, b, u); cover(s.song, q.x - 32, q.y - 32, 64, 12, s.a); }
   });
 }
 function scene2(t) {
@@ -724,8 +865,8 @@ function scene2(t) {
   // 폰 (S1에서 이동해 온 프레임 유지)
   if (t > S2 + .3) {
     withLife(t, S2, END + .1, P2X + P.w / 2, P.y + P.h / 2, () => {
-      shadowed(() => { rr(P2X, P.y, P.w, P.h, 54); ctx.fillStyle = '#fff'; ctx.fill(); }, 60, 24, .14);
-      rr(P2X, P.y, P.w, P.h, 54); ctx.lineWidth = 3; ctx.strokeStyle = '#E2E4EC'; ctx.stroke();
+      shadowed(() => { rr(P2X, P.y, P.w, P.h, 54); ctx.fillStyle = PAPER; ctx.fill(); });
+      rr(P2X, P.y, P.w, P.h, 54); ctx.lineWidth = 3; ctx.strokeStyle = INK; ctx.stroke();
       rr(P2X + P.w / 2 - 60, P.y + 18, 120, 30, 15); ctx.fillStyle = '#1E1A26'; ctx.fill();
       rr(P2X + P.w / 2 - 70, P.y + P.h - 22, 140, 6, 3); ctx.fillStyle = '#D9DBE3'; ctx.fill();
     }, .01);
@@ -743,21 +884,21 @@ function scene2(t) {
       text(SONG[c.song][0].length > 9 ? SONG[c.song][0].slice(0, 8) + '…' : SONG[c.song][0], b.x + 128, b.y + 40, 22, 600);
       text(SONG[c.song][1], b.x + 128, b.y + 70, 17, 500, SUB);
       chip(c.role, b.x + 128, b.y + 100, ROLE[c.role].name);
-      text(c.msg, b.x + 18, b.y + 138, 16, 500, '#5C566A');
+      text(c.msg, b.x + 18, b.y + 138, 16, 500, SUB);
       // 하트(담기)
       const hx = b.x + b.w - 40, hy = b.y + 46, on = t > HEART[i];
       const pop = on ? 1 + .35 * Math.exp(-(t - HEART[i]) * 9) * Math.sin((t - HEART[i]) * 30) : 1;
-      ctx.beginPath(); ctx.arc(hx, hy, 24, 0, 7); ctx.fillStyle = on ? ROLE.dad.pas + '66' : BG; ctx.fill();
+      ctx.beginPath(); ctx.arc(hx, hy, 24, 0, 7); ctx.fillStyle = on ? INK : PAPER; ctx.fill(); ctx.lineWidth = 1.2; ctx.strokeStyle = INK; ctx.stroke();
       ctx.save(); ctx.translate(hx, hy); ctx.scale(pop, pop);
       const hp = new Path2D('M0 8 C-14 -2 -12 -14 -5 -14 C-2 -14 0 -12 0 -9 C0 -12 2 -14 5 -14 C12 -14 14 -2 0 8 Z');
       ctx.translate(0, 2); ctx.scale(1.2, 1.2);
-      if (on) { ctx.fillStyle = ROLE.dad.cur; ctx.fill(hp); } else { ctx.lineWidth = 2; ctx.strokeStyle = SUB; ctx.stroke(hp); }
+      if (on) { ctx.fillStyle = PAPER; ctx.fill(hp); } else { ctx.lineWidth = 1.6; ctx.strokeStyle = INK; ctx.stroke(hp); }
       ctx.restore();
     });
   });
   // 보관함 패널
   withLife(t, S2 + .38, END, PANEL.x + PANEL.w / 2, PANEL.y + PANEL.h / 2, () => {
-    shadowed(() => { rr(PANEL.x, PANEL.y, PANEL.w, PANEL.h, 36); ctx.fillStyle = '#fff'; ctx.fill(); }, 60, 22, .12);
+    shadowed(() => { rr(PANEL.x, PANEL.y, PANEL.w, PANEL.h, 36); ctx.fillStyle = PAPER; ctx.fill(); });
   }, .3);
   withLife(t, S2 + .55, END, PANEL.x + 120, PANEL.y + 70, () => {
     text('보관함', PANEL.x + 50, PANEL.y + 72, 34, 600);
@@ -766,27 +907,27 @@ function scene2(t) {
   ROWS.forEach((row, r) => {
     const ly = tileXY(r, 0).y - 28;
     withLife(t, S2 + .7 + r * .1, END, PANEL.x + 140, ly, () => {
-      ctx.beginPath(); ctx.arc(PANEL.x + 58, ly, 7, 0, 7); ctx.fillStyle = ROLE[row.role].cur; ctx.fill();
+      dot(row.role, PANEL.x + 58, ly, 7);
       text(row.label, PANEL.x + 74, ly + 1, 20, 600);
     });
     row.songs.forEach((s, k) => {
       const p = tileXY(r, k);
-      withLife(t, TILE_T[r][k], END, p.x + 70, p.y + 70, () => cover(s, p.x, p.y, 140, 16, ROLE[row.role].pas), .3);
+      withLife(t, TILE_T[r][k], END, p.x + 70, p.y + 70, () => cover(s, p.x, p.y, 140, 16, row.role), .3);
     });
   });
   // 하트 → 보관함으로 날아가는 곡
   HEART.forEach((h, i) => {
     if (t < h || t > h + FLY) return;
     const p = flyPos(i, t), s = lerp(96, 140, p.u);
-    cover(RECV[i].song, p.x - s / 2, p.y - s / 2, s, 14, ROLE[RECV[i].role].pas);
+    cover(RECV[i].song, p.x - s / 2, p.y - s / 2, s, 14, RECV[i].role);
   });
 }
 function scene3(t) {
   if (t < S3 || t > S4 + .1) return;
   const END = S4 - .12;
   withLife(t, S3 + .4, END, DISP.x + DISP.w / 2, DISP.y + DISP.h / 2, () => {
-    shadowed(() => { rr(DISP.x, DISP.y, DISP.w, DISP.h, 44); ctx.fillStyle = '#FFFFFF'; ctx.fill(); }, 70, 26, .14);
-    rr(DISP.x + 10, DISP.y + 10, DISP.w - 20, DISP.h - 20, 36); ctx.lineWidth = 1.5; ctx.strokeStyle = '#EEF0F5'; ctx.stroke();
+    shadowed(() => { rr(DISP.x, DISP.y, DISP.w, DISP.h, 44); ctx.fillStyle = PAPER; ctx.fill(); });
+    rr(DISP.x + 10, DISP.y + 10, DISP.w - 20, DISP.h - 20, 36); ctx.lineWidth = 1.5; ctx.strokeStyle = INK; ctx.stroke();
   }, .3);
   withLife(t, S3 + .5, END, 400, DISP.y + 56, () => {
     text('할머니 댁', DISP.x + 54, DISP.y + 58, 28, 600);
@@ -796,7 +937,7 @@ function scene3(t) {
   });
   // 차 아이콘 + 좌석 인식
   withLife(t, S3 + .55, END, CAR.x + CAR.s / 2, CAR.y + CAR.s / 2, () => {
-    ctx.drawImage(IMG.t3_recog_car, CAR.x, CAR.y, CAR.s, CAR.s);
+    ctx.drawImage(SK.t3_recog_car, CAR.x, CAR.y, CAR.s, CAR.s);
   });
   RK.forEach(k => {
     const p = seatXY(k);
@@ -818,9 +959,7 @@ function scene3(t) {
   withLife(t, MIX_T - .5, END, 905, 816, () => {
     const press = t > MIX_T && t < MIX_T + .25 ? 1 - .07 * Math.sin((t - MIX_T) / .25 * Math.PI) : 1;
     ctx.save(); ctx.translate(905, 816); ctx.scale(press, press); ctx.translate(-905, -816);
-    const g = ctx.createLinearGradient(725, 0, 1085, 0);
-    g.addColorStop(0, '#7FA6FF'); g.addColorStop(.5, '#A98CFF'); g.addColorStop(1, '#FF9C8A');
-    rr(725, 780, 360, 72, 36); ctx.fillStyle = g; ctx.fill();
+    rr(725, 780, 360, 72, 4); ctx.fillStyle = INK; ctx.fill(); handles(725, 780, 360, 72, 7);
     text(t > MIX_T ? '조합 완료' : '플레이리스트 조합', 905, 817, 23, 600, '#fff', 'center');
     ctx.restore();
   });
@@ -846,8 +985,8 @@ function scene3(t) {
     const y = PLY + i * PLH, ta = MIX_T + .25 + i * BEAT / 4;
     withLife(t, ta, END, PLX + 280, y + 37, () => {
       const playing = i === 0 && t > MIX_T + 1.3;
-      if (playing) { rr(PLX - 12, y - 2, 584, 78, 18); ctx.fillStyle = ROLE[p.o].pas + '40'; ctx.fill(); }
-      cover(p.s, PLX, y + 6, 62, 10, ROLE[p.o].pas, false);
+      if (playing) { rr(PLX - 12, y - 2, 584, 78, 18); ctx.fillStyle = 'rgba(0,0,0,.06)'; ctx.fill(); ctx.lineWidth = 1; ctx.strokeStyle = INK; ctx.stroke(); }
+      cover(p.s, PLX, y + 6, 62, 10, p.o, false);
       text(SONG[p.s][0], PLX + 86, y + 26, 20, 600);
       text(SONG[p.s][1], PLX + 86, y + 52, 16, 500, SUB);
       chip(p.o, PLX + 380, y + 38, ROLE[p.o].name);
@@ -864,10 +1003,10 @@ function scene3(t) {
   withLife(t, GIFT_T, END, 430, 807, () => {
     card(180, 712, 500, 190, 28);
     text('가족이 건넨 곡', 206, 742, 16, 600, SUB);
-    cover('seonmul', 206, 764, 110, 14, ROLE.dau.pas, false);
+    cover('seonmul', 206, 764, 110, 14, 'dau', false);
     text('선물 · 멜로망스', 340, 782, 22, 600);
     chip('dau', 340, 816, '딸 → 아빠');
-    text('“아빠, 출근길에 들어봐요”', 340, 852, 17, 500, '#5C566A');
+    text('“아빠, 출근길에 들어봐요”', 340, 852, 17, 500, SUB);
     const on = t > KEEP_T;
     const pop = on ? 1 + .25 * Math.exp(-(t - KEEP_T) * 8) * Math.sin((t - KEEP_T) * 28) : 1;
     ctx.save(); ctx.translate(600, 858); ctx.scale(pop, pop);
@@ -877,28 +1016,36 @@ function scene3(t) {
   });
 }
 // 지도
-const BLOCKS = []; {
+// 점 지도 (도로는 비워 두고 구역은 점, 몇 곳은 크기가 다른 원)
+const MDOTS = []; {
   const r2 = mulberry(77);
-  const xs = [130, 300, 470, 700, 880, 1120, 1300, 1560, 1790], ys = [150, 360, 500, 700, 930];
-  for (let i = 0; i < xs.length - 1; i++) for (let j = 0; j < ys.length - 1; j++) {
-    const x = xs[i] + 14, y = ys[j] + 14, w = xs[i + 1] - xs[i] - 28, h = ys[j + 1] - ys[j] - 28;
-    BLOCKS.push({ x, y, w, h, park: r2() < .14, d: r2() });
+  const roadX = [300, 470, 640, 880, 1060, 1300, 1500], roadY = [300, 440, 640, 840];
+  for (let x = MAP.x + 30; x < MAP.x + MAP.w - 20; x += 22) for (let y = MAP.y + 100; y < MAP.y + MAP.h - 20; y += 22) {
+    if (roadX.some(rx => Math.abs(x - rx) < 20) || roadY.some(ry => Math.abs(y - ry) < 20)) continue;
+    const q = r2();
+    MDOTS.push({ x, y, k: q < .04 ? 'ring' : q < .055 ? 'big' : q < .08 ? 'sq' : 'dot', s: r2(), d: (x - MAP.x) / MAP.w * .6 + r2() * .2 });
   }
 }
 function scene4(t) {
   if (t < S4 || t > S5 + .2) return;
   const END = S5 - .05;
   withLife(t, S4 + .3, END, MAP.x + MAP.w / 2, MAP.y + MAP.h / 2, () => {
-    shadowed(() => { rr(MAP.x, MAP.y, MAP.w, MAP.h, 44); ctx.fillStyle = '#FBFBFD'; ctx.fill(); }, 70, 26, .14);
+    shadowed(() => { rr(MAP.x, MAP.y, MAP.w, MAP.h, 44); ctx.fillStyle = PAPER; ctx.fill(); });
     ctx.save(); rr(MAP.x, MAP.y, MAP.w, MAP.h, 44); ctx.clip();
-    BLOCKS.forEach(b => {
-      const a = clamp((t - S4 - .3 - b.d * .4) / .2);
-      ctx.globalAlpha = a; rr(b.x, b.y, b.w, b.h, 14); ctx.fillStyle = b.park ? '#E3F5EE' : '#EEF0F5'; ctx.fill();
+    MDOTS.forEach(m => {
+      const a = clamp((t - S4 - .35 - m.d * .6) / .15); if (a <= 0) return;
+      ctx.globalAlpha = a; ctx.fillStyle = INK; ctx.strokeStyle = INK; ctx.lineWidth = 1;
+      if (m.k === 'dot') ctx.fillRect(m.x - 1.3, m.y - 1.3, 2.6, 2.6);
+      else if (m.k === 'sq') { ctx.fillStyle = '#B9BAB6'; ctx.fillRect(m.x - 6, m.y - 6, 12, 12); }
+      else { ctx.beginPath(); ctx.arc(m.x, m.y, 3 + m.s * 7, 0, 7); if (m.k === 'big') ctx.fill(); else ctx.stroke(); }
     });
     ctx.globalAlpha = 1;
-    // 강
-    ctx.beginPath(); ctx.moveTo(MAP.x, 600); ctx.bezierCurveTo(500, 520, 700, 980, 1100, 900); ctx.bezierCurveTo(1400, 840, 1600, 1000, 1800, 940);
-    ctx.lineWidth = 46; ctx.strokeStyle = '#E4EEFF'; ctx.stroke();
+    // 강: 등고선처럼 겹친 선
+    for (let k = 0; k < 5; k++) {
+      ctx.beginPath(); ctx.moveTo(MAP.x, 600 + k * 9); ctx.bezierCurveTo(500, 520 + k * 9, 700, 980 + k * 9, 1100, 900 + k * 9); ctx.bezierCurveTo(1400, 840 + k * 9, 1600, 1000 + k * 9, 1800, 940 + k * 9);
+      ctx.lineWidth = 1; ctx.setLineDash(k % 2 ? [4, 5] : []); ctx.strokeStyle = INK; ctx.stroke();
+    }
+    ctx.setLineDash([]);
     ctx.restore();
   }, .3);
   withLife(t, S4 + .45, END, 300, MAP.y + 56, () => {
@@ -908,12 +1055,11 @@ function scene4(t) {
   const head = routeHead(t);
   if (head > 0 && t < END) {
     ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-    const g = ctx.createLinearGradient(240, 840, 1730, 300);
-    g.addColorStop(0, ROLE.dad.cur); g.addColorStop(.35, ROLE.dau.cur); g.addColorStop(.7, ROLE.mom.cur); g.addColorStop(1, ROLE.son.cur);
     ctx.beginPath(); const N = 120;
     for (let k = 0; k <= N; k++) { const q = routeAt(head * k / N); k ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y); }
-    ctx.lineWidth = 16; ctx.strokeStyle = '#fff'; ctx.stroke();
-    ctx.lineWidth = 9; ctx.strokeStyle = g; ctx.stroke();
+    ctx.lineWidth = 14; ctx.strokeStyle = PAPER; ctx.stroke();
+    ctx.lineWidth = 3.5; ctx.strokeStyle = INK; ctx.stroke();
+    ctx.translate(0, 10); ctx.setLineDash([3, 6]); ctx.lineWidth = 1; ctx.stroke();
     ctx.restore();
   }
   // 핀
@@ -922,7 +1068,7 @@ function scene4(t) {
     withLife(t, p.drop, END, p.x, p.y, (L) => {
       const drop = (1 - eo((t - p.drop) / .35)) * -80;
       const bounce = t > p.hit ? Math.exp(-(t - p.hit) * 6) * Math.sin((t - p.hit) * 26) * 12 : 0;
-      ctx.drawImage(IMG.t3_replay_pin, p.x - 42, p.y - 92 + drop - Math.abs(bounce), 84, 84);
+      ctx.drawImage(SK.t3_replay_pin, p.x - 42, p.y - 92 + drop - Math.abs(bounce), 84, 84);
       cover(p.song, p.x - 20, p.y - 78 + drop - Math.abs(bounce), 40, 8, null, false);
     }, .3);
     // 지날 때 다시 재생되는 카드
@@ -930,7 +1076,7 @@ function scene4(t) {
     withLife(t, p.hit, tb, p.x + 170, p.y - 170, () => {
       const x = Math.min(p.x + 30, 1430), y = p.y - 250;
       card(x, y, 330, 132, 24);
-      cover(p.song, x + 16, y + 16, 100, 14, ROLE[p.role].pas, false);
+      cover(p.song, x + 16, y + 16, 100, 14, p.role, false);
       text(p.when, x + 134, y + 34, 15, 600, ROLE[p.role].cur);
       text(SONG[p.song][0], x + 134, y + 66, 24, 600);
       text(SONG[p.song][1], x + 134, y + 96, 17, 500, SUB);
@@ -943,7 +1089,7 @@ function scene4(t) {
     withLife(t, CAR0 - .2, END, q.x, q.y, () => {
       ctx.save(); ctx.translate(q.x, q.y); ctx.rotate(ang);
       ctx.shadowColor = 'rgba(40,30,70,.25)'; ctx.shadowBlur = 16; ctx.shadowOffsetY = 6;
-      ctx.drawImage(IMG['car-top'], -82, -40, 164, 80);
+      ctx.drawImage(SK['car-top'], -82, -40, 164, 80);
       ctx.restore();
     }, .25);
   }
@@ -968,8 +1114,7 @@ function scene5(t) {
     // 끝에 가족 4색 점
     const da = clamp((t - LOGO0 - 1.0) / .4);
     RK.forEach((k, i) => {
-      ctx.save(); ctx.globalAlpha = da; ctx.beginPath(); ctx.arc(CEN.x - 54 + i * 36, ly + lh + 90, 9 * back(da), 0, 7);
-      ctx.fillStyle = ROLE[k].pas; ctx.fill(); ctx.restore();
+      ctx.save(); ctx.globalAlpha = da; dot(k, CEN.x - 54 + i * 36, ly + lh + 90, 9 * back(da)); ctx.restore();
     });
   }
 }
@@ -991,6 +1136,7 @@ function draw(f) {
   scene4(t);
   scene5(t);
   boxes(t);
+  frameType(t);
   drawCursors(t);
   // 처음/끝 페이드
   if (t < .12) { ctx.fillStyle = `rgba(244,245,248,${1 - t / .12})`; ctx.fillRect(0, 0, W, H); }

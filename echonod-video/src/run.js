@@ -85,7 +85,8 @@ function faceCam(o, k = 1) {
 function yFace(o) { const p = o.grp.position; o.grp.rotation.set(0, Math.atan2(camera.position.x - p.x, camera.position.z - p.z), 0); }
 function updateWorld(t) {
   WORLD_DIM = 1 - .8 * eio((t - S5 - 1.1) / 1.1);
-  FLOOR_MATS.forEach(m => m.opacity = m.base * WORLD_DIM);
+  const FZ = focusAt(t);
+  FLOOR_MATS.forEach(m => m.opacity = m.base * WORLD_DIM * (FZ ? 1 - .55 * FZ.s : 1));
   for (let pass = 1; pass <= 3; pass++) {
     for (const o of ELS) {
       if (o.pass !== pass) continue;
@@ -94,8 +95,9 @@ function updateWorld(t) {
       o.grp.visible = vis;
       o.inner.scale.setScalar(vis ? Math.min(L.s, o.maxS) : 1);
       let a = vis ? L.a : 0;
-      if (o.parent) a *= o.parent.alpha;
-      o.alpha = a * (o.world ? WORLD_DIM : 1);
+      if (o.parent) a *= o.parent.lifeA;
+      o.lifeA = a;
+      o.alpha = a * (o.world ? WORLD_DIM : 1) * (FZ && !inFocus(o, FZ.set) ? 1 - .66 * FZ.s : 1);
       if (o.place) o.place(t, o);
       for (const m of o.mats) { if (m.base === undefined) m.base = m.opacity; m.opacity = m.base * o.alpha; m.transparent = m.transparent || o.alpha < .999; }
     }
@@ -346,7 +348,7 @@ function stepTo(f) {
   while (simF < f) {
     const fBase = simF + 1;
     if (fBase > 0) for (let s = 0; s < SUB; s++) {
-      const t = (fBase - 1) / FPS + (s + 1) * dt;
+      const t = tw((fBase - 1) / FPS + (s + 1) * dt);
       setCamera(t); updateWorld(t);
       for (const c of CUR) {
         const tg = cursorTarget(c, t), k = tg.k, d = 2 * Math.sqrt(k) * .78;
@@ -492,18 +494,69 @@ function frameType(t) {
 }
 
 // =====================================================================
+//  강조: 네 가지 행동의 결정적 순간 (건넨다 / 담는다 / 함께 듣는다 / 추억한다)
+//   1) 시간이 그 순간 느려졌다 따라잡음 (음악 박자와 결정적 순간은 그대로 일치)
+//   2) 주변이 흐려지고 주인공 요소만 남음
+//   3) 주인공 요소에 꺾쇠 프레임이 잡힘
+// =====================================================================
+let HEROES = null;
+function heroes() {
+  if (HEROES) return HEROES;
+  const heart0 = FLYC.find(o => o.heart === 0);
+  HEROES = [
+    { H: SEND, pre: .7, post: 1.5, a: .72, w: .42, set: new Set([PH_L.btn, PLANE, AV.dad, AV.dau, NOTE]), br: t => t < PLANE1 - .1 ? [PH_L.btn, SEND - .7] : [NOTE, PLANE1 - .1] },
+    { H: HEART[0], pre: .55, post: .95, a: .7, w: .4, set: new Set([RCARDS[0], heart0, TILES[0], AV.dad]), br: t => t < HEART[0] + .25 ? [RCARDS[0], HEART[0] - .55] : [TILES[0], HEART[0] + .25] },
+    { H: MIX_T, pre: .6, post: 1.4, a: .72, w: .45, set: new Set([DSEL.btn, DSEL.plh, SPH, ...ROWEL]), br: t => t < MIX_T + .45 ? [DSEL.btn, MIX_T - .6] : [DSEL.plh, MIX_T + .45] },
+    { H: PINS[0].hit, pre: .6, post: 1.3, a: .7, w: .42, set: new Set([PINEL[0], RPL[0], CARBOX, ...RK.map(k => AV[k])]), br: t => t < PINS[0].hit + .15 ? [PINEL[0], PINS[0].hit - .6] : [RPL[0], PINS[0].hit + .15] },
+  ];
+  return HEROES;
+}
+// 실제 시간 → 이야기 시간 (결정적 순간 H에서 속도 1-a, 앞뒤로 조금 빨라져 정확히 따라잡음)
+const HERO_T = [];
+function tw(t) {
+  if (!HERO_T.length) [SEND, HEART[0], MIX_T, PINS[0].hit].forEach((H, i) => HERO_T.push({ H, a: [.72, .7, .72, .7][i], w: [.42, .4, .45, .42][i] }));
+  let o = t; for (const h of HERO_T) { const x = (t - h.H) / h.w; o -= h.a * (t - h.H) * Math.exp(-x * x); } return o;
+}
+function focusAt(t) {
+  if (!PH_L.btn) return null;
+  for (const h of heroes()) { const s = eio((t - (h.H - h.pre)) / .3) * eio((h.H + h.post - t) / .4); if (s > 0) return { s, set: h.set, h }; }
+  return null;
+}
+function inFocus(o, set) { for (let p = o; p; p = p.parent) if (set.has(p)) return true; return false; }
+function heroFx(t) {
+  const fz = focusAt(t); if (!fz) return;
+  const [el, snapT] = fz.h.br(t); if (!el || (el.grp && !el.grp.visible)) return;
+  const pts = el.kind === 'car' ? [] : [[0, 0], [el.w, 0], [el.w, el.h], [0, el.h]].map(([u, v]) => scr(el.wp(u, v, 2)));
+  if (!pts.length || pts.some(p => !p.ok)) return;
+  let x0 = Math.min(...pts.map(p => p.x)), x1 = Math.max(...pts.map(p => p.x)), y0 = Math.min(...pts.map(p => p.y)), y1 = Math.max(...pts.map(p => p.y));
+  // 대상이 바뀔 때마다 '탁' 하고 잡히도록
+  const u = back(clamp((t - snapT) / .28)), pad = lerp(140, 26, u);
+  x0 -= pad; x1 += pad; y0 -= pad; y1 += pad;
+  const L = Math.min(60, (x1 - x0) * .22, (y1 - y0) * .22);
+  ctx.save(); ctx.globalAlpha = fz.s * clamp((t - snapT) / .08); ctx.strokeStyle = INK; ctx.lineWidth = 4; ctx.lineCap = 'square';
+  ctx.beginPath();
+  [[x0, y0, 1, 1], [x1, y0, -1, 1], [x1, y1, -1, -1], [x0, y1, 1, -1]].forEach(([x, y, dx, dy]) => { ctx.moveTo(x + dx * L, y); ctx.lineTo(x, y); ctx.lineTo(x, y + dy * L); });
+  ctx.stroke();
+  // 중심 십자
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2; ctx.lineWidth = 1.2; ctx.beginPath();
+  ctx.moveTo(cx - 10, y0); ctx.lineTo(cx + 10, y0); ctx.moveTo(cx, y0 - 8); ctx.lineTo(cx, y0 + 8);
+  ctx.moveTo(cx - 10, y1); ctx.lineTo(cx + 10, y1); ctx.moveTo(cx, y1 - 8); ctx.lineTo(cx, y1 + 8); ctx.stroke();
+  ctx.restore();
+}
+
+// =====================================================================
 //  프레임
 // =====================================================================
 function draw(f) {
   stepTo(f);
-  const t = f / FPS;
+  const rt = f / FPS, t = tw(rt);
   setCamera(t); updateWorld(t);
   for (const o of ELS) if (o.draw && o.grp.visible && o.dyn && o.dyn(t)) paint(o, t);
   renderer.render(scene, camera);
   ctx = mainCtx; ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.drawImage(glc, 0, 0);
-  ripples(t); clickTrace(t); boxes(t); frameType(t); drawCursors(t);
-  if (t < .12) { ctx.fillStyle = `rgba(230,231,227,${1 - t / .12})`; ctx.fillRect(0, 0, W, H); }
+  ripples(t); clickTrace(t); boxes(t); heroFx(t); frameType(rt); drawCursors(t);
+  if (rt < .12) { ctx.fillStyle = `rgba(230,231,227,${1 - rt / .12})`; ctx.fillRect(0, 0, W, H); }
 }
 async function init() {
   await loadAssets();

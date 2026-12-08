@@ -242,38 +242,99 @@ function bezier(p0, p1, p2, u) {
 //  3D 카메라: 요소는 (x, y, z) 공간에 놓이고, 카메라가 돌며 원근으로 투영
 //  z > 0 이면 화면 쪽으로 떠오름
 // =====================================================================
-const FOC = 1600;
-let CAM = { yaw: 0, pitch: 0, zoom: 1, cy: 1, sy: 0, cp: 1, sp: 0 };
-const E0 = 1.6, E1 = S1 + 1.3, E2 = S2 + 1.2, E3 = S3 + 1.2, E4 = S4 + 1.35;   // 장면별 '분해' 시작
-const ex = (t, e, d = 1.1) => eio((t - e) / d);                               // 0 → 1
+const FOC = 1400;                                            // 짧을수록 원근이 강함
+let CAM = {};
+const E0 = 1.5, E1 = S1 + 1.3, E2 = S2 + 1.2, E3 = S3 + 1.2, E4 = S4 + 1.35;   // 장면별 '분해' 시작
+const ex = (t, e, d = 1.1) => eio((t - e) / d);
+// 카메라 키프레임 (각도는 도). spin = 바닥 회전(턴테이블), roll = 화면 기울기, px/py = 패닝
+const K0 = { yaw: 0, pitch: 0, spin: 0, roll: 0, zoom: 1, px: 0, py: 0 };
+const k = o => Object.assign({}, K0, o);
+let CAMKEYS = null;
+function buildKeys() { return [
+  // 00 가족: 정면 → 크게 한 바퀴 돌아 아래에서 올려다봄
+  [0, k()], [E0, k()], [E0 + 1.0, k({ yaw: 42, pitch: -22, zoom: 1.0, roll: -6 })], [S1 - .1, k({ yaw: 58, pitch: -10, zoom: 1.08, roll: -10 })],
+  // 01 건넨다: 정면 → 거의 옆에서 본 분해도 → 반대편으로 넘어가 위에서 → 뒤로 빠지며 기울어짐
+  [S1, k()], [E1, k()], [E1 + .8, k({ yaw: -58, pitch: 10, zoom: 1.0, px: 60 })], [S1 + 3.0, k({ yaw: -50, pitch: 18, zoom: 1.05, px: 40 })],
+  [SEND - .35, k({ yaw: 34, pitch: 38, zoom: .98, py: 40 })], [S2 - .1, k({ yaw: 18, pitch: 26, zoom: .82, roll: 9 })],
+  // 02 담는다: 정면 → 위에서 내려다보며 턴테이블처럼 회전
+  [S2, k()], [E2, k()], [E2 + .7, k({ pitch: 64, spin: -28, zoom: 1.08, py: 60 })], [S3 - .1, k({ pitch: 52, spin: 22, zoom: 1.2, py: 40, yaw: 10 })],
+  // 03 함께 듣는다: 정면 → 아래에서 올려다봄 → 조합 순간 반대쪽으로 휙 → 선물 카드로 밀고 들어감
+  [S3, k()], [E3, k()], [E3 + .8, k({ yaw: -40, pitch: -22, zoom: .95, px: -40 })], [MIX_T - .25, k({ yaw: -34, pitch: -18, zoom: 1.0, px: -20 })],
+  [MIX_T + .45, k({ yaw: 52, pitch: 18, zoom: 1.0, roll: 4 })], [GIFT_T - .3, k({ yaw: 38, pitch: 14, zoom: 1.0 })],
+  [KEEP_T + .2, k({ yaw: -20, pitch: 24, zoom: 1.45, px: -500, py: 250, roll: -4 })], [S4 - .1, k({ yaw: -28, pitch: 30, zoom: 1.5, px: -540, py: 260, roll: -6 })],
+  // 04 추억한다: 정면 → 지도가 바닥으로 누움 → 바닥이 크게 돌며 차를 따라감
+  [S4, k()], [E4, k()], [E4 + .8, k({ pitch: 62, spin: -30, zoom: 1.05 })], [S5 - .1, k({ pitch: 58, spin: 70, zoom: 1.22, yaw: 8 })],
+  // 05 마무리
+  [S5, k({ yaw: 30, pitch: -10 })], [S5 + 1.0, k({ yaw: -20, pitch: 8, zoom: 1.05 })], [LOGO0 + .4, k()], [30, k()],
+]; }
 function camAt(t) {
-  let yaw = 0, pitch = 0, zoom = 1;
-  if (t < S1) { const u = ex(t, E0, 1.5); yaw = u * (.5 + .08 * Math.sin(t * 1.3)); pitch = u * .3; zoom = 1 + u * .06; }
-  else if (t < S2) { const u = ex(t, E1, 1.2); yaw = u * (-.58 + .34 * eio((t - S1 - 3.0) / 1.8)); pitch = u * (.26 + .05 * Math.sin(t)); zoom = 1 - u * .06; }
-  else if (t < S3) { const u = ex(t, E2, 1.0); yaw = u * (.26 + .1 * Math.sin((t - E2) * .9)); pitch = u * .5; zoom = 1 - u * .05; }
-  else if (t < S4) { const u = ex(t, E3, 1.2); yaw = u * .42 * Math.sin((t - E3) * .55 + .9); pitch = u * (.2 + .05 * Math.sin(t * .8)); zoom = 1 - u * .06; }
-  else if (t < S5) { const u = ex(t, E4, 1.2); yaw = u * lerp(-.3, .32, eio((t - E4) / 4.4)); pitch = u * .92; zoom = 1 + u * .1; }
-  else { const u = clamp((t - S5) / 1.2); yaw = .25 * Math.sin(t * 1.1) * (1 - eio((t - 27.4) / .6)) * u; pitch = 0; zoom = 1; }
-  return { yaw, pitch, zoom };
+  if (!CAMKEYS) CAMKEYS = buildKeys();
+  let i = 0; while (i < CAMKEYS.length - 2 && CAMKEYS[i + 1][0] <= t) i++;
+  const [ta, A] = CAMKEYS[i], [tb, B] = CAMKEYS[i + 1];
+  const u = tb > ta ? eio((t - ta) / (tb - ta)) : 1;
+  const o = {}; for (const key in K0) o[key] = lerp(A[key], B[key], u);
+  // 살짝 흔들림 (핸드헬드 느낌)
+  const amp = (Math.abs(o.yaw) + Math.abs(o.pitch) + Math.abs(o.spin)) > 3 ? 1 : 0;
+  o.yaw += Math.sin(t * 1.7) * 1.5 * amp; o.pitch += Math.cos(t * 1.3) * 1.2 * amp;
+  return o;
 }
-function setCam(t) { const c = camAt(t); CAM = Object.assign(c, { cy: Math.cos(c.yaw), sy: Math.sin(c.yaw), cp: Math.cos(c.pitch), sp: Math.sin(c.pitch) }); }
+const D2R = Math.PI / 180;
+function setCam(t) {
+  const c = camAt(t);
+  CAM = Object.assign(c, {
+    cy: Math.cos(c.yaw * D2R), sy: Math.sin(c.yaw * D2R), cp: Math.cos(c.pitch * D2R), sp: Math.sin(c.pitch * D2R),
+    cs: Math.cos(c.spin * D2R), ss: Math.sin(c.spin * D2R), cr: Math.cos(c.roll * D2R), sr: Math.sin(c.roll * D2R),
+  });
+}
 function proj(x, y, z = 0) {
-  const X = x - 960, Y = y - 540, Z = z;
-  const X1 = X * CAM.cy + Z * CAM.sy, Z1 = -X * CAM.sy + Z * CAM.cy;
-  const Y1 = Y * CAM.cp - Z1 * CAM.sp, Z2 = Y * CAM.sp + Z1 * CAM.cp;
-  const p = CAM.zoom * FOC / Math.max(200, FOC - Z2);
-  return { x: 960 + X1 * p, y: 540 + Y1 * p, p };
+  let X = x - 960, Y = y - 540, Z = z;
+  const Xs = X * CAM.cs - Y * CAM.ss, Ys = X * CAM.ss + Y * CAM.cs; X = Xs; Y = Ys;       // 바닥 회전
+  const X1 = X * CAM.cy + Z * CAM.sy, Z1 = -X * CAM.sy + Z * CAM.cy;                     // yaw
+  const Y1 = Y * CAM.cp - Z1 * CAM.sp, Z2 = Y * CAM.sp + Z1 * CAM.cp;                    // pitch
+  const p = CAM.zoom * FOC / Math.max(160, FOC - Z2);
+  let sx = X1 * p - CAM.px * CAM.zoom, sy = Y1 * p - CAM.py * CAM.zoom;
+  const rx = sx * CAM.cr - sy * CAM.sr, ry = sx * CAM.sr + sy * CAM.cr;                  // roll
+  return { x: 960 + rx, y: 540 + ry, p, d: Z2 };
 }
-// (cx, cy, z)에 놓인 평면 요소를 그리기 위한 변환
+// 평면 요소: 기준점에서 국소 축을 수치로 구해 아핀 변환
 function place(cx, cy, z, fn) {
-  const s = proj(cx, cy, z), p = s.p;
-  const ax = CAM.cy * p, ay = CAM.sy * CAM.sp * p, bx = 0, by = CAM.cp * p;
+  const s = proj(cx, cy, z), a = proj(cx + 10, cy, z), b = proj(cx, cy + 10, z);
+  const ax = (a.x - s.x) / 10, ay = (a.y - s.y) / 10, bx = (b.x - s.x) / 10, by = (b.y - s.y) / 10;
   ctx.save(); ctx.transform(ax, ay, bx, by, s.x - ax * cx - bx * cy, s.y - ay * cx - by * cy); fn(s); ctx.restore();
 }
-// 등장 + 공간 배치 + 둥실거림
 function el(t, ta, tb, cx, cy, z, fn, inD, outD) {
   if (t < ta || t > tb) return;
   place(cx, cy, z, () => withLife(t, ta, tb, cx, cy, fn, inD, outD));
+}
+// 항상 카메라를 보는 요소 (구, 얼굴)
+function bill(t, ta, tb, x, y, z, fn, inD, outD) {
+  if (t < ta || t > tb) return;
+  const s = proj(x, y, z);
+  ctx.save(); ctx.translate(s.x, s.y); ctx.rotate(CAM.roll * D2R); ctx.scale(s.p, s.p); ctx.translate(-x, -y);
+  withLife(t, ta, tb, x, y, fn, inD, outD); ctx.restore();
+}
+// 두께: 앞면 둘레를 뒤로 밀어낸 옆면을 그림 (보이는 면만)
+function rrPts(x, y, w, h, r, seg = 4) {
+  r = Math.min(r, w / 2, h / 2); const pts = [];
+  const cs = [[x + w - r, y + r, -90], [x + w - r, y + h - r, 0], [x + r, y + h - r, 90], [x + r, y + r, 180]];
+  for (const [cx, cy, a0] of cs) for (let i = 0; i <= seg; i++) { const a = (a0 + 90 * i / seg) * D2R; pts.push({ x: cx + Math.cos(a) * r, y: cy + Math.sin(a) * r }); }
+  return pts;
+}
+function slab(t, ta, tb, x, y, w, h, z, th, r = 0) {
+  const L = life(t, ta, tb, .3, .2); if (!L || th <= 0) return;
+  const cx = x + w / 2, cy = y + h / 2, sc = Math.min(L.s, 1.15);
+  const pts = rrPts(cx - w * sc / 2, cy - h * sc / 2, w * sc, h * sc, r * sc, r > 20 ? 5 : 1);
+  const F = pts.map(p => proj(p.x, p.y, z)), B = pts.map(p => proj(p.x, p.y, z - th * sc));
+  ctx.save(); ctx.globalAlpha *= L.a; ctx.lineWidth = 1; ctx.strokeStyle = INK; ctx.lineJoin = 'round';
+  const n = pts.length;
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n, a = F[i], b = F[j], c = B[j], d = B[i];
+    const area = (b.x - a.x) * (d.y - a.y) - (b.y - a.y) * (d.x - a.x);
+    if (area <= 0) continue;
+    ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.lineTo(c.x, c.y); ctx.lineTo(d.x, d.y); ctx.closePath();
+    ctx.fillStyle = i % 2 ? '#D9DAD5' : '#CFD0CB'; ctx.fill(); ctx.stroke();
+  }
+  ctx.restore();
 }
 const bob = (t, seed, amp = 14) => Math.sin(t * 1.6 + seed * 2.1) * amp;
 
@@ -287,9 +348,9 @@ function bigRipple(t, x, y, role = 'all', n = 3, zf = null) { RIP.push({ t, x, y
 const CEN = { x: 960, y: 540 };
 
 // ---------- S0: 가족 ----------
-const AV0 = { dad: { x: 560, y: 330, z: -260 }, mom: { x: 1360, y: 330, z: 220 }, dau: { x: 560, y: 760, z: 300 }, son: { x: 1360, y: 760, z: -200 } };
+const AV0 = { dad: { x: 560, y: 330, z: -200 }, mom: { x: 1360, y: 330, z: -120 }, dau: { x: 560, y: 760, z: 260 }, son: { x: 1360, y: 760, z: -260 } };
 const SPH0 = BEAT * 2, AVT0 = [0, 1, 2, 3].map(i => SPH0 + .12 + i * .1);
-for (let i = 0; i < 22; i++) job({ t: R(.35, 1.2), role: RK[i % 4], n: 4, kind: 'click', x: R(260, 1660), y: R(180, 900), ripple: 1, lead: .25 });
+for (let i = 0; i < 10; i++) job({ t: R(.35, 1.2), role: RK[i % 4], n: 4, kind: 'click', x: R(260, 1660), y: R(180, 900), ripple: 1, lead: .25 });
 job({ t: SPH0, role: 'all', n: 1, kind: 'drag', x: CEN.x - 150, y: CEN.y - 150, w: 300, h: 300, lead: .35 });
 job({ t: SPH0, role: 'all', n: 30, x: CEN.x - 150, y: CEN.y - 150, w: 300, h: 300, box: false, ripple: .4 });
 bigRipple(SPH0, CEN.x, CEN.y, 'all', 3);
@@ -298,7 +359,7 @@ const avZ0 = (k, t) => AV0[k].z * ex(t, E0, 1.3) + bob(t, RK.indexOf(k), 18) * e
 
 // ---------- S1: 건넨다 (폰 분해도) ----------
 const P = { x: 760, y: 110, w: 400, h: 860 };
-const AV1 = { dau: { x: 430, y: 540, z: -160 }, dad: { x: 1490, y: 540, z: 200 }, mom: { x: 1580, y: 250, z: -300 }, son: { x: 1580, y: 830, z: 260 } };
+const AV1 = { dau: { x: 430, y: 540, z: 160 }, dad: { x: 1490, y: 540, z: -150 }, mom: { x: 1580, y: 250, z: -320 }, son: { x: 1580, y: 830, z: 60 } };
 const GRID = ['crush', 'neon', 'homesick', 'lucy', 'day6', 'seonmul'];
 function gridPos(i) { return { x: P.x + 36 + (i % 3) * 114, y: P.y + 232 + Math.floor(i / 3) * 114 }; }
 const MSG = '아빠, 출근길에 들어봐요';
@@ -506,13 +567,9 @@ function idleTarget(c, t) {
   };
   if (t < 1.0) return orb(960, 540, 980, 560, 1.6);
   if (t < S5) {
-    if (t >= S4 && t >= DRAW0 - .15 && t < DRAW1 + .2) {          // 경로를 그리는 커서 줄기
+    if (t >= S4 && c.i % 5 === 0 && t >= DRAW0 - .15 && t < DRAW1 + .2) {          // 경로를 그리는 커서 줄기
       const q = routeAt(routeHead(t) - c.lag * .25), s = proj(q.x, q.y, 0);
       return { x: s.x + Math.sin(c.p1) * 22 * c.r0 + wob.x * .3, y: s.y + Math.cos(c.p2) * 22 * c.r0 + wob.y * .3 };
-    }
-    if (t >= S4 && t >= CAR0 && c.i % 2) {                        // 차를 따라다님
-      const q = routeAt(carS(t) - .03 - c.lag * .08), s = proj(q.x, q.y, 0);
-      return { x: s.x + wob.x * 2.2, y: s.y + wob.y * 2.2 };
     }
     return orb(960, 540, 880, 470, 1.1);
   }
@@ -537,12 +594,9 @@ function cursorTarget(c, t) {
     const s = proj(b.px, b.py, j.zf ? j.zf(t) : 0);
     return { x: s.x, y: s.y, k: 170 };
   }
-  if (c.role === 'dau' && c.i < 24 && t >= T1.type0 && t <= T1.type1) {
+  if (c.role === 'dau' && c.i < 12 && t >= T1.type0 && t <= T1.type1) {
     const p = caretXY(t), s = proj(p.x, p.y, z1(Z1.msg, t));
     return { x: s.x + Math.cos(c.p1 + t * 3) * 40 * c.r0 + 10, y: s.y + Math.sin(c.p2 + t * 3) * 30 * c.r0 + 16, k: 160 };
-  }
-  if (c.role === 'dau' && c.i % 8 === 2 && t >= PLANE0 && t <= PLANE1 + .1) {
-    const p = planePos(t); return { x: p.x - 30 - c.r0 * 60, y: p.y + 10, k: 220 };
   }
   for (let i = 0; i < 3; i++) if (c === CARRIERS[i] && t >= HEART[i] && t <= HEART[i] + FLY) return Object.assign(flyPos(i, t), { k: 500 });
   const p = idleTarget(c, t);
@@ -636,7 +690,7 @@ function frameType(t) {
   mono(en, 182, 86, 14, INK);
   mono('ECHO NOD — FAMILY SOUND ARCHIVE', W - 44, 40, 13, INK, 'right');
   mono(`128 BPM   ${('0' + Math.floor(t)).slice(-2)}:${('0' + Math.floor((t % 1) * 100)).slice(-2)}   FRAME ${String(Math.round(t * 30)).padStart(4, '0')}/0900`, W - 44, 60, 13, INK, 'right');
-  mono(`CAM  YAW ${(CAM.yaw * 57.3).toFixed(1).padStart(5)}°  PITCH ${(CAM.pitch * 57.3).toFixed(1).padStart(5)}°`, W - 44, 80, 13, SUB, 'right');
+  mono(`CAM  YAW ${CAM.yaw.toFixed(1).padStart(5)}°  PITCH ${CAM.pitch.toFixed(1).padStart(5)}°`, W - 44, 80, 13, SUB, 'right');
   let x = 44;
   SCN.slice(1, 5).forEach(([st, n, e]) => {
     const cur = sceneAt(t)[1] === n;
@@ -703,7 +757,7 @@ function cursorGlyph(k) {
 }
 function drawCursors(t) {
   for (const c of CUR) {
-    let alpha = 1;
+    let alpha = cursorAlpha(c, t);
     if (t > S5) {
       const d = Math.hypot(c.x - CEN.x, c.y - (CEN.y - 40));
       alpha = t < BURST ? clamp((d - 40) / 140) : clamp((t - BURST) / .15) * clamp((d - 120) / 200) * clamp((29.6 - t) / .5);
@@ -721,6 +775,19 @@ function drawCursors(t) {
     }
     ctx.restore();
   }
+}
+// 요소를 만들 때만 보이는 커서
+function cursorAlpha(c, t) {
+  if (t > S5) return 1;
+  let a = 0;
+  for (const b of c.busy) {
+    if (t < b.t0 - .12 || t > b.t1 + .3) continue;
+    a = Math.max(a, Math.min(clamp((t - (b.t0 - .12)) / .12), clamp((b.t1 + .3 - t) / .3)));
+  }
+  if (c.role === 'dau' && c.i < 12 && t >= T1.type0 - .15 && t <= T1.type1 + .3) a = Math.max(a, Math.min(clamp((t - T1.type0 + .15) / .15), clamp((T1.type1 + .3 - t) / .3)));
+  if (t >= S4 && c.i % 5 === 0 && t >= DRAW0 - .25 && t < DRAW1 + .5) a = Math.max(a, Math.min(clamp((t - DRAW0 + .25) / .15), clamp((DRAW1 + .5 - t) / .3)));
+  for (let i = 0; i < 3; i++) if (c === CARRIERS[i] && t >= HEART[i] - .1 && t <= HEART[i] + FLY + .3) a = Math.max(a, Math.min(clamp((t - HEART[i] + .1) / .1), clamp((HEART[i] + FLY + .3 - t) / .3)));
+  return a;
 }
 // 요소를 공간에 띄울 때 아래로 떨어지는 수직 가이드선 (분해도 느낌)
 function stem(x, y, z, a = .35) {
@@ -745,12 +812,12 @@ function scene0(t) {
     ctx.save(); ctx.setLineDash([2, 8]); ctx.lineCap = 'round'; ctx.lineWidth = 2.5; ctx.strokeStyle = INK;
     ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(lerp(a.x, b.x, u), lerp(a.y, b.y, u)); ctx.stroke(); ctx.restore();
   });
-  el(t, SPH0, END, CEN.x, CEN.y, 0, () => sphere(CEN.x, CEN.y, 150 * (1 + kickEnv(t) * .04), RK, t));
+  bill(t, SPH0, END, CEN.x, CEN.y, 0, () => sphere(CEN.x, CEN.y, 150 * (1 + kickEnv(t) * .04), RK, t));
   // 깊이순으로 그리기 (멀리 있는 것 먼저)
   RK.map(k => ({ k, z: avZ0(k, t) })).sort((a, b) => a.z - b.z).forEach(({ k, z }) => {
     const i = RK.indexOf(k);
     stem(AV0[k].x, AV0[k].y, z);
-    el(t, AVT0[i], END, AV0[k].x, AV0[k].y, z, () => { avatar(k, AV0[k].x, AV0[k].y, 56); text(ROLE[k].name, AV0[k].x, AV0[k].y + 88, 22, 600, INK, 'center'); mono(`Z ${Math.round(z)}`, AV0[k].x, AV0[k].y + 112, 11, SUB, 'center'); });
+    bill(t, AVT0[i], END, AV0[k].x, AV0[k].y, z, () => { avatar(k, AV0[k].x, AV0[k].y, 56); text(ROLE[k].name, AV0[k].x, AV0[k].y + 88, 22, 600, INK, 'center'); mono(`Z ${Math.round(z)}`, AV0[k].x, AV0[k].y + 112, 11, SUB, 'center'); });
   });
 }
 function phoneFrame(x, y, t) {
@@ -763,7 +830,7 @@ function scene1(t) {
   const END = S2 - .12;
   const layers = [];   // [z, drawFn] → z 순으로 그림
   const L = (z, fn) => layers.push([z, fn]);
-  L(z1(Z1.frame, t), z => el(t, T1.phone, END, P.x + P.w / 2, P.y + P.h / 2, z, () => phoneFrame(P.x, P.y, t), .25));
+  L(z1(Z1.frame, t), z => { slab(t, T1.phone, END, P.x, P.y, P.w, P.h, z, 36, 54); el(t, T1.phone, END, P.x + P.w / 2, P.y + P.h / 2, z, () => phoneFrame(P.x, P.y, t), .25); });
   L(z1(Z1.head, t, 1), z => el(t, T1.head, END, P.x + 140, P.y + 80, z, () => { text('노래 건네기', P.x + 36, P.y + 80, 32, 600); mono('SCREEN / GIVE', P.x + 36, P.y + 112, 11, SUB); }));
   L(z1(Z1.label, t, 2), z => el(t, T1.chips, END, P.x + 80, P.y + 140, z, () => text('받는 사람', P.x + 36, P.y + 142, 17, 500, SUB)));
   ['dad', 'mom', 'son'].forEach((k, i) => {
@@ -775,25 +842,25 @@ function scene1(t) {
   });
   GRID.forEach((g, i) => {
     const p = gridPos(i), ta = T1.grid + i * .05;
-    L(z1(tileZ1(i), t, 6 + i), z => { stem(p.x + 50, p.y + 50, z, .25); el(t, ta, END, p.x + 50, p.y + 50, z, () => {
+    L(z1(tileZ1(i), t, 6 + i), z => { stem(p.x + 50, p.y + 50, z, .25); slab(t, ta, END, p.x, p.y, 100, 100, z, 14); el(t, ta, END, p.x + 50, p.y + 50, z, () => {
       cover(g, p.x, p.y, 100, 14, null, true);
       if (i === 5 && t > T1.sel) { ctx.lineWidth = 3; ctx.strokeStyle = INK; ctx.strokeRect(p.x - 5, p.y - 5, 110, 110); }
     }); });
   });
-  L(z1(Z1.sel, t, 13), z => { stem(P.x + 200, P.y + 525, z); el(t, T1.sel, END, P.x + 200, P.y + 525, z, () => {
+  L(z1(Z1.sel, t, 13), z => { stem(P.x + 200, P.y + 525, z); slab(t, T1.sel, END, P.x + 36, P.y + 470, 328, 110, z, 16, 10); el(t, T1.sel, END, P.x + 200, P.y + 525, z, () => {
     card(P.x + 36, P.y + 470, 328, 110, 10, PAPER, true);
     cover('seonmul', P.x + 48, P.y + 482, 86, 12, null, false);
     text('선물', P.x + 152, P.y + 510, 24, 600);
     text('멜로망스', P.x + 152, P.y + 544, 18, 500, SUB);
   }); });
-  L(z1(Z1.msg, t, 14), z => { stem(P.x + 200, P.y + 652, z); el(t, T1.msg, END, P.x + 200, P.y + 652, z, () => {
+  L(z1(Z1.msg, t, 14), z => { stem(P.x + 200, P.y + 652, z); slab(t, T1.msg, END, P.x + 36, P.y + 600, 328, 104, z, 16, 10); el(t, T1.msg, END, P.x + 200, P.y + 652, z, () => {
     card(P.x + 36, P.y + 600, 328, 104, 10, PAPER, false);
     text('한마디', P.x + 58, P.y + 628, 15, 500, SUB);
     const c = caretXY(t);
     text(MSG.slice(0, t < T1.type0 ? 0 : c.n), P.x + 58, P.y + 664, 22, 500, INK);
     if (t < T1.type1 + .5 && Math.floor(t * 5) % 2 === 0) { ctx.fillStyle = INK; ctx.fillRect(c.x + 2, P.y + 650, 2.5, 28); }
   }); });
-  L(btnZ(t), z => { stem(P.x + 200, P.y + 764, z); el(t, T1.btn, END, P.x + 200, P.y + 764, z, () => {
+  L(btnZ(t), z => { stem(P.x + 200, P.y + 764, z); slab(t, T1.btn, END, P.x + 36, P.y + 732, 328, 64, z, 26, 4); el(t, T1.btn, END, P.x + 200, P.y + 764, z, () => {
     const press = t > SEND && t < SEND + .25 ? 1 - .06 * Math.sin((t - SEND) / .25 * Math.PI) : 1;
     ctx.save(); ctx.translate(P.x + 200, P.y + 764); ctx.scale(press, press); ctx.translate(-P.x - 200, -P.y - 764);
     rr(P.x + 36, P.y + 732, 328, 64, 4); ctx.fillStyle = INK; ctx.fill();
@@ -803,12 +870,12 @@ function scene1(t) {
   // 가족 아바타
   RK.forEach((k, i) => {
     const pulse = t > PLANE1 && k === 'dad' ? Math.exp(-(t - PLANE1) * 5) * 10 : 0;
-    L(avZ1(k, t), z => { stem(AV1[k].x, AV1[k].y, z); el(t, AVT1[i], END, AV1[k].x, AV1[k].y, z, () => {
+    L(avZ1(k, t), z => { stem(AV1[k].x, AV1[k].y, z); bill(t, AVT1[i], END, AV1[k].x, AV1[k].y, z, () => {
       avatar(k, AV1[k].x, AV1[k].y, 56 + pulse); text(ROLE[k].name, AV1[k].x, AV1[k].y + 88, 22, 600, INK, 'center');
     }); });
   });
   // 아빠에게 도착 알림
-  L(z1(NOTE.z, t, 15), z => el(t, PLANE1 + .08, END, NOTE.x + NOTE.w / 2, NOTE.y + NOTE.h / 2, z, () => {
+  L(z1(NOTE.z, t, 15), z => slab(t, PLANE1 + .08, END, NOTE.x, NOTE.y, NOTE.w, NOTE.h, z, 16, 10) || el(t, PLANE1 + .08, END, NOTE.x + NOTE.w / 2, NOTE.y + NOTE.h / 2, z, () => {
     card(NOTE.x, NOTE.y, NOTE.w, NOTE.h, 10);
     cover('seonmul', NOTE.x + 14, NOTE.y + 14, 68, 10, null, false);
     text('딸이 노래를 건넸어요', NOTE.x + 100, NOTE.y + 36, 19, 600);
@@ -842,11 +909,11 @@ function scene2(t) {
   const END = S3 - .12;
   const layers = []; const L = (z, fn) => layers.push([z, fn]);
   // 폰
-  L(z2(0, t), z => el(t, T2.phone, END, P2X + P.w / 2, P.y + P.h / 2, z, () => phoneFrame(P2X, P.y, t), .25));
+  L(z2(0, t), z => { slab(t, T2.phone, END, P2X, P.y, P.w, P.h, z, 36, 54); el(t, T2.phone, END, P2X + P.w / 2, P.y + P.h / 2, z, () => phoneFrame(P2X, P.y, t), .25); });
   L(z2(50, t, 1), z => el(t, T2.head, END, P2X + 120, P.y + 80, z, () => { text('받은 노래', P2X + 36, P.y + 80, 32, 600); avatar('dad', P2X + P.w - 60, P.y + 80, 22, 3); }));
   RECV.forEach((c, i) => {
     const b = recvCard(i);
-    L(z2(cardZ2(i), t, i), z => { stem(b.x + b.w / 2, b.y + b.h / 2, z); el(t, T2.cards + i * .05, END, b.x + b.w / 2, b.y + b.h / 2, z, () => {
+    L(z2(cardZ2(i), t, i), z => { stem(b.x + b.w / 2, b.y + b.h / 2, z); slab(t, T2.cards + i * .05, END, b.x, b.y, b.w, b.h, z, 18, 10); el(t, T2.cards + i * .05, END, b.x + b.w / 2, b.y + b.h / 2, z, () => {
       card(b.x, b.y, b.w, b.h, 10, PAPER, true);
       cover(c.song, b.x + 16, b.y + 16, 96, 12, null, false);
       text(SONG[c.song][0].length > 9 ? SONG[c.song][0].slice(0, 8) + '…' : SONG[c.song][0], b.x + 128, b.y + 40, 22, 600);
@@ -864,7 +931,7 @@ function scene2(t) {
     }); });
   });
   // 보관함 (바닥)
-  L(z2(0, t, 2) - 1, z => el(t, T2.panel, END, PANEL.x + PANEL.w / 2, PANEL.y + PANEL.h / 2, z, () => {
+  L(z2(0, t, 2) - 1, z => slab(t, T2.panel, END, PANEL.x, PANEL.y, PANEL.w, PANEL.h, z, 30, 10) || el(t, T2.panel, END, PANEL.x + PANEL.w / 2, PANEL.y + PANEL.h / 2, z, () => {
     rr(PANEL.x, PANEL.y, PANEL.w, PANEL.h, 10); ctx.fillStyle = PAPER; ctx.fill(); ctx.lineWidth = 1.6; ctx.strokeStyle = INK; ctx.stroke();
     handles(PANEL.x, PANEL.y, PANEL.w, PANEL.h);
     text('보관함', PANEL.x + 50, PANEL.y + 72, 34, 600);
@@ -878,7 +945,7 @@ function scene2(t) {
   }, .25));
   ROWS.forEach((row, r) => row.songs.forEach((s, k) => {
     const p = tileXY(r, k);
-    L(z2(tileZ2(r, k), t, r * 6 + k), z => { stem(p.x + 70, p.y + 70, z, .3); el(t, TILE_T[r][k], END, p.x + 70, p.y + 70, z, () => cover(s, p.x, p.y, 140, 16, row.role), .28); });
+    L(z2(tileZ2(r, k), t, r * 6 + k), z => { stem(p.x + 70, p.y + 70, z, .3); slab(t, TILE_T[r][k], END, p.x, p.y, 140, 140, z, 18); el(t, TILE_T[r][k], END, p.x + 70, p.y + 70, z, () => cover(s, p.x, p.y, 140, 16, row.role), .28); });
   }));
   layers.sort((a, b) => a[0] - b[0]).forEach(([z, fn]) => fn(z));
   HEART.forEach((h, i) => {
@@ -891,7 +958,7 @@ function scene3(t) {
   if (t < S3 || t > S4 + .05) return;
   const END = S4 - .12;
   const layers = []; const L = (z, fn) => layers.push([z, fn]);
-  L(z3(Z3.disp, t), z => el(t, T3.disp, END, DISP.x + DISP.w / 2, DISP.y + DISP.h / 2, z, () => {
+  L(z3(Z3.disp, t), z => slab(t, T3.disp, END, DISP.x, DISP.y, DISP.w, DISP.h, z, 40, 12) || el(t, T3.disp, END, DISP.x + DISP.w / 2, DISP.y + DISP.h / 2, z, () => {
     rr(DISP.x, DISP.y, DISP.w, DISP.h, 12); ctx.fillStyle = PAPER; ctx.fill(); ctx.lineWidth = 1.6; ctx.strokeStyle = INK; ctx.stroke();
     handles(DISP.x, DISP.y, DISP.w, DISP.h);
     // 자리 표시 (분해되기 전 위치)
@@ -911,18 +978,18 @@ function scene3(t) {
   RK.forEach((k, i) => {
     const p = seatXY(k);
     L(z3(Z3.seat, t, i), z => {
-      el(t, SEAT_T[k], END, p.x, p.y, z, () => avatar(k, p.x, p.y, 30, 4), .35);
+      bill(t, SEAT_T[k], END, p.x, p.y, z, () => avatar(k, p.x, p.y, 30, 4), .35);
       if (t > SEAT_T[k] && t < SEAT_T[k] + .9) {
         const u = (t - SEAT_T[k]) / .9;
         place(p.x, p.y, z, () => { ctx.globalAlpha = 1 - u; ctx.beginPath(); ctx.arc(p.x, p.y, 40 + u * 50, 0, 7); ctx.lineWidth = 2; ctx.strokeStyle = INK; ctx.stroke(); });
       }
     });
   });
-  L(z3(Z3.sph, t, 4), z => { stem(SPH3.x, SPH3.y, z); el(t, T3.sph, END, SPH3.x, SPH3.y, z, () => {
+  L(z3(Z3.sph, t, 4), z => { stem(SPH3.x, SPH3.y, z); bill(t, T3.sph, END, SPH3.x, SPH3.y, z, () => {
     const w = RK.map(k => clamp((t - SEAT_T[k]) / .5) * .85 + .15);
     sphere(SPH3.x, SPH3.y, SPH3.r * (1 + kickEnv(t) * (t > MIX_T ? .05 : .02)), RK, t, w);
   }); });
-  L(btnZ3(t), z => { stem(905, 816, z); el(t, T3.btn, END, 905, 816, z, () => {
+  L(btnZ3(t), z => { stem(905, 816, z); slab(t, T3.btn, END, 725, 780, 360, 72, z, 28, 4); el(t, T3.btn, END, 905, 816, z, () => {
     const press = t > MIX_T && t < MIX_T + .25 ? 1 - .07 * Math.sin((t - MIX_T) / .25 * Math.PI) : 1;
     ctx.save(); ctx.translate(905, 816); ctx.scale(press, press); ctx.translate(-905, -816);
     rr(725, 780, 360, 72, 4); ctx.fillStyle = INK; ctx.fill();
@@ -944,7 +1011,7 @@ function scene3(t) {
   PL.forEach((p, i) => {
     const slot = lerp(PERM0[i], i, mixU), y = PLY + slot * PLH;
     const hop = Math.sin(clamp((t - MIX_T - .1 - i * .03) / .7) * Math.PI) * 180;
-    L(z3(Z3.row + i * 22, t, 6 + i) + hop, z => el(t, T3.rows + i * .04, END, PLX + 280, y + 37, z, () => {
+    L(z3(Z3.row + i * 22, t, 6 + i) + hop, z => slab(t, T3.rows + i * .04, END, PLX - 12, y - 2, 584, 78, z, 14, 6) || el(t, T3.rows + i * .04, END, PLX + 280, y + 37, z, () => {
       const playing = i === 0 && t > MIX_T + 1.0;
       card(PLX - 12, y - 2, 584, 78, 6, PAPER, false);
       if (playing) { ctx.fillStyle = 'rgba(0,0,0,.08)'; ctx.fillRect(PLX - 12, y - 2, 584, 78); }
@@ -959,7 +1026,7 @@ function scene3(t) {
       }
     }, .25));
   });
-  L(giftZ(t), z => { stem(430, 807, z); el(t, GIFT_T, END, 430, 807, z, () => {
+  L(giftZ(t), z => { stem(430, 807, z); slab(t, GIFT_T, END, 180, 712, 500, 190, z, 20, 10); el(t, GIFT_T, END, 430, 807, z, () => {
     card(180, 712, 500, 190, 10);
     text('가족이 건넨 곡', 206, 742, 16, 600, SUB);
     cover('seonmul', 206, 764, 110, 14, 'dau', false);
@@ -992,6 +1059,7 @@ function scene4(t) {
   ctx.save(); ctx.globalAlpha = appear.a;
   // 바닥 판
   const corners = [{ x: MAP.x, y: MAP.y }, { x: MAP.x + MAP.w, y: MAP.y }, { x: MAP.x + MAP.w, y: MAP.y + MAP.h }, { x: MAP.x, y: MAP.y + MAP.h }];
+  ctx.restore(); slab(t, S4 + .25, END, MAP.x, MAP.y, MAP.w, MAP.h, 0, 36, 0); ctx.save(); ctx.globalAlpha = appear.a;
   polyProj(corners); ctx.closePath(); ctx.fillStyle = PAPER; ctx.fill(); ctx.lineWidth = 1.6; ctx.strokeStyle = INK; ctx.stroke();
   corners.forEach(c => { const s = proj(c.x, c.y); ctx.fillStyle = INK; ctx.fillRect(s.x - 4, s.y - 4, 8, 8); });
   // 점
@@ -1069,7 +1137,7 @@ function scene5(t) {
   if (t > COLLAPSE) r += Math.exp(-(t - COLLAPSE) * 6) * 40 * Math.sin((t - COLLAPSE) * 20);
   const m = eio((t - LOGO0) / .6);
   const sx = CEN.x, sy = lerp(cy, 330, m), sr = lerp(r, 105, m);
-  el(t, S5 + .2, Infinity, sx, sy, 0, () => sphere(sx, sy, sr * (1 + kickEnv(t) * .04 * (t < 29 ? 1 : 0)), RK, t));
+  bill(t, S5 + .2, Infinity, sx, sy, 0, () => sphere(sx, sy, sr * (1 + kickEnv(t) * .04 * (t < 29 ? 1 : 0)), RK, t));
   if (t > LOGO0) {
     const u = eio((t - LOGO0 - .15) / .8);
     const lw = 980, lh = lw * 513 / 2454, lx = CEN.x - lw / 2, ly = 560;

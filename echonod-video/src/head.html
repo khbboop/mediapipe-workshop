@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>ECHO NOD · 30s</title>
+<style>
+  html,body{margin:0;background:#111;height:100%}
+  body{display:flex;align-items:center;justify-content:center}
+  canvas{width:min(100vw,177.78vh);height:auto;display:block}
+  #ui{position:fixed;left:12px;bottom:12px;font:13px sans-serif;color:#aaa}
+  body.render #ui{display:none}
+</style>
+<script type="importmap">{ "imports": { "three": "./node_modules/three/build/three.module.js" } }</script>
+</head>
+<body>
+<canvas id="c" width="1920" height="1080"></canvas>
+<div id="ui"><button id="play">▶ 재생</button> <span id="tc"></span></div>
+<script type="module">
+import * as THREE from 'three';

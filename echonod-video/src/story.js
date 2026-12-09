@@ -34,11 +34,7 @@ const SEND = S1 + 8 * BEAT;
 const PLANE0 = SEND + .05, PLANE1 = SEND + 1.25;
 const GRID = ['seonmul', 'neon', 'homesick', 'lucy', 'day6', 'crush'];
 const MSG = '아빠, 출근길에 들어봐요';
-const SENDS = [
-  { t: SEND + 1.4, a: 'mom', b: 'son', song: 'leesunhee' },
-  { t: SEND + 1.55, a: 'son', b: 'dad', song: 'neon' },
-  { t: SEND + 1.7, a: 'dad', b: 'mom', song: 'gohyang' },
-];
+const SENDS = [];
 const SPIN0 = S2 - .1, SPIN1 = S2 + .75;
 const T2 = { panel: S2 + .25, cards: S2 + .85, rows: S2 + .45, tiles: S2 + .55 };
 const RECV = [
@@ -52,6 +48,17 @@ const ROWS = [
   { role: 'son', label: '아들이 건넨 노래', songs: ['neon', 'day6', 'crush', 'homesick', 'geudae', 'neon'] },
 ];
 const HEART = [4, 5, 6].map(b => S2 + b * BEAT);
+// 담는다: 폰 속 '나와 아빠' 기록에 한 줄이 늘어남 (실제 앱 보관함의 주고받은 목록)
+const REC_T = HEART[0], RF0 = REC_T - .55;
+const T2R = { head: SPIN1 + .05, rows: SPIN1 + .18 };
+const DUO = [
+  { s: 'gohyang', f: 'dad', m: '', w: '어제' },
+  { s: 'neon', f: 'dau', m: '이거 듣고 생각났어', w: '어제' },
+  { s: 'geudae', f: 'dad', m: '같이 듣고 싶어서', w: '3일 전' },
+  { s: 'homesick', f: 'dau', m: '', w: '3일 전' },
+];
+const DUO_NEW = { s: 'seonmul', f: 'dau', m: '아빠, 출근길에 들어봐요', w: '오늘' };
+const DROW = { x: P.x + 24, y0: P.y + 300, h: 64, gap: 74 };
 const FLY = .42;
 const TILE_T = ROWS.map((row, r) => row.songs.map((s, k) => k === 0 ? HEART[r] + FLY : T2.tiles + ((k - 1) * 3 + r) * .035));
 const SEAT_T = { dad: S3 + 3 * BEAT, mom: S3 + 4 * BEAT, dau: S3 + 5 * BEAT, son: S3 + 6 * BEAT };
@@ -129,7 +136,7 @@ function carWorld(t) { const c = carPose(t); return { p: mapW(c.x, c.y, 40), ang
 // =====================================================================
 //  요소 만들기
 // =====================================================================
-let SPH, BURSTP, AV = {}, PHONE, PH_L = [], RCARDS = [], ARCH, TILES = [], DISPEL, DSEL = {}, ROWEL = [], GIFT, MAPEL, CARBOX, PINEL = [], RPL = [], NOTE, PLANE, FLYC = [], LOGO;
+let REC = { rows: [] }, SPH, BURSTP, AV = {}, PHONE, PH_L = [], RCARDS = [], ARCH, TILES = [], DISPEL, DSEL = {}, ROWEL = [], GIFT, MAPEL, CARBOX, PINEL = [], RPL = [], NOTE, PLANE, FLYC = [], LOGO;
 let STEMS = [], SHADOWS = {}, LINES = {};
 function phoneFrame(x, y, t, recv) {
   const home = !recv && t < POP;
@@ -154,8 +161,17 @@ function phoneFrame(x, y, t, recv) {
       ctx.fillStyle = 'rgba(21,21,21,.10)'; rr(x, y, P.w, P.h, 54); ctx.fill();
       ctx.save(); ctx.setLineDash([3, 5]); ctx.lineWidth = 1; ctx.strokeStyle = SUB; rr(x + 14, y + 160, 372, 672, 26); ctx.stroke(); ctx.restore();
     }
-  } else { ctx.save(); ctx.setLineDash([3, 5]); ctx.lineWidth = 1; ctx.strokeStyle = SUB; for (let i = 0; i < 3; i++) ctx.strokeRect(x + 24, y + 150 + i * 182, 352, 164); ctx.restore(); }
-  if (recv) { text('받은 노래', x + 36, y + 92, 32, 600); avatar('dad', x + P.w - 60, y + 92, 22, 3); mono('SCREEN / KEEP', x + 36, y + 124, 11, SUB); }
+  } else {
+    // 실제 앱 보관함 상단: 뒤로 · 검색 · AI
+    ctx.beginPath(); ctx.arc(x + 46, y + 86, 18, 0, 7); ctx.lineWidth = 1.2; ctx.strokeStyle = INK; ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x + 50, y + 78); ctx.lineTo(x + 42, y + 86); ctx.lineTo(x + 50, y + 94); ctx.stroke();
+    rr(x + 74, y + 68, 260, 36, 18); ctx.fillStyle = '#ECEDE9'; ctx.fill();
+    ctx.beginPath(); ctx.arc(x + 94, y + 85, 6, 0, 7); ctx.stroke(); ctx.beginPath(); ctx.moveTo(x + 98, y + 89); ctx.lineTo(x + 103, y + 94); ctx.stroke();
+    text('노래, 가족, 장소로 찾기', x + 112, y + 87, 13, 500, '#9A9A96');
+    rr(x + 342, y + 68, 36, 36, 10); ctx.fillStyle = INK; ctx.fill();
+    ctx.save(); ctx.setLineDash([3, 5]); ctx.lineWidth = 1; ctx.strokeStyle = SUB; ctx.strokeRect(x + 24, y + 120, 352, 160); for (let i = 0; i < 5; i++) ctx.strokeRect(x + 24, y + 300 + i * 74, 352, 64); ctx.restore();
+    text('더보기 49', x + 200, y + 688, 14, 500, SUB, 'center');
+  }
 }
 function heartPath() { return new Path2D('M0 8 C-14 -2 -12 -14 -5 -14 C-2 -14 0 -12 0 -9 C0 -12 2 -14 5 -14 C12 -14 14 -2 0 8 Z'); }
 
@@ -280,7 +296,7 @@ function build() {
     scene.add(PLANE.grp);
     LINES.plane = dashLine(80, 6, 7, 1);
   }
-  NOTE = el({ w: 340, h: 100, th: 16, r: 10, ox: 0, oy: 0, ta: PLANE1 + .08, tb: SPIN1, pass: 3,
+  NOTE = el({ w: 340, h: 100, th: 16, r: 10, ox: 0, oy: 0, ta: 1e9, tb: 1e9 + 1, pass: 3,
     draw: () => { card(0, 0, 340, 100, 10, PAPER, false); cover('seonmul', 14, 14, 72); text('딸이 노래를 건넸어요', 102, 38, 19, 600); text('선물 · 멜로망스', 102, 68, 16, 500, SUB); } });
   // 가족끼리 주고받는 곡
   SENDS.forEach((s, i) => {
@@ -288,55 +304,56 @@ function build() {
     o.send = s; FLYC.push(o); s.line = dashLine(40, 3, 9, .85); s.el = o;
   });
 
-  // ---------------- C: 보관함 (담는다) ----------------
-  RECV.forEach((c, i) => {
-    const P2X = 200, b = { x: P2X + 24, y: P.y + 150 + i * 182, w: 352, h: 164 };
-    const o = el({ parent: PHONE, w: b.w, h: b.h, ox: b.x, oy: b.y, th: 16, r: 10, ta: T2.cards + i * .06,
-      draw: t => {
-        card(b.x, b.y, b.w, b.h, 10, PAPER, false);
-        cover(c.song, b.x + 16, b.y + 16, 96);
-        text(SONG[c.song][0].length > 9 ? SONG[c.song][0].slice(0, 8) + '…' : SONG[c.song][0], b.x + 128, b.y + 40, 22, 600);
-        text(SONG[c.song][1], b.x + 128, b.y + 70, 17, 500, SUB);
-        chip(c.role, b.x + 128, b.y + 100, ROLE[c.role].name);
-        text(c.msg, b.x + 18, b.y + 140, 16, 500, SUB);
-        const hx = b.x + b.w - 40, hy = b.y + 46, on = t > HEART[i];
-        const pop = on ? 1 + .35 * Math.exp(-(t - HEART[i]) * 9) * Math.sin((t - HEART[i]) * 30) : 1;
-        ctx.beginPath(); ctx.arc(hx, hy, 24, 0, 7); ctx.fillStyle = on ? INK : PAPER; ctx.fill(); ctx.lineWidth = 1.2; ctx.strokeStyle = INK; ctx.stroke();
-        ctx.save(); ctx.translate(hx, hy + 2); ctx.scale(1.2 * pop, 1.2 * pop);
-        if (on) { ctx.fillStyle = PAPER; ctx.fill(heartPath()); } else { ctx.lineWidth = 1.4; ctx.strokeStyle = INK; ctx.stroke(heartPath()); }
-        ctx.restore();
-      }, dyn: t => t > HEART[i] - .04 && t < HEART[i] + .5 });
-    o.cu = b.x - P2X + b.w / 2; o.cv0 = b.y - P.y + b.h / 2;
-    o.place = t => atUI(o, o.cu, o.cv0, o.th + 1 + (60 + i * 55) * ex(t, SPIN1 + .1, .8) + bob(t, i, 7) * ex(t, SPIN1));
-    o.hx = b.w - 40; o.hy = 46;
-    RCARDS.push(o);
-  });
-  ARCH = el({ w: PANEL.w, h: PANEL.h, th: 34, r: 10, ox: PANEL.x, oy: PANEL.y, ta: T2.panel, inD: .3,
+  // ---------------- C: 담는다 — 폰 속 '나와 아빠' 기록 ----------------
+  const expl2 = t => ex(t, SPIN1 + .1, .8);
+  const rch = (rect, base, seed, extra, dv) => {
+    const o = el(Object.assign({ parent: PHONE, w: rect.w, h: rect.h, ox: rect.x, oy: rect.y, th: 10, r: 10 }, extra));
+    o.cu = rect.x - P.x + rect.w / 2; o.cv0 = rect.y - P.y + rect.h / 2;
+    o.place = t => atUI(o, o.cu, o.cv0 + (dv ? dv(t) : 0), o.th + 1 + base * expl2(t) + bob(t, seed, 7) * expl2(t));
+    return o;
+  };
+  REC.head = rch({ x: P.x + 24, y: P.y + 120, w: 352, h: 160 }, 40, 1, { ta: T2R.head, th: 8, clear: true, edge: false,
     draw: t => {
-      rr(PANEL.x, PANEL.y, PANEL.w, PANEL.h, 10); ctx.fillStyle = PAPER; ctx.fill(); ctx.lineWidth = 1.6; ctx.strokeStyle = INK; ctx.stroke();
-      text('보관함', PANEL.x + 50, PANEL.y + 72, 34, 600);
-      text('담은 노래가 관계별로 쌓여요', PANEL.x + 175, PANEL.y + 76, 18, 500, SUB);
-      mono('ARCHIVE / BY RELATION', PANEL.x + PANEL.w - 40, PANEL.y + 72, 12, SUB, 'right');
-      ROWS.forEach((row, r) => {
-        const ly = tileXY(r, 0).y - 28;
-        dot(row.role, PANEL.x + 58, ly, 7); text(row.label, PANEL.x + 74, ly + 1, 20, 600);
-        for (let k = 0; k < 6; k++) { const p = tileXY(r, k); ctx.save(); ctx.setLineDash([3, 5]); ctx.lineWidth = 1; ctx.strokeStyle = SUB; ctx.strokeRect(p.x, p.y, 140, 140); ctx.restore(); }
+      const x = P.x + 24, y = P.y + 120;
+      // 가족 고르기: 아빠가 골라져 있음
+      ctx.save(); ctx.globalAlpha = .35; avatar('son', x + 132, y + 36, 17, 2); avatar('mom', x + 92, y + 36, 17, 2); ctx.restore();
+      avatar('dad', x + 36, y + 36, 26, 3);
+      ctx.beginPath(); ctx.arc(x + 36, y + 36, 35, 0, 7); ctx.lineWidth = 2.2; ctx.strokeStyle = INK; ctx.stroke();
+      text('나와 아빠', x + 168, y + 42, 19, 600);
+      rr(x + 308, y + 16, 40, 40, 12); ctx.lineWidth = 1.2; ctx.strokeStyle = INK; ctx.stroke(); ctx.strokeRect(x + 318, y + 27, 20, 18); ctx.beginPath(); ctx.moveTo(x + 318, y + 33); ctx.lineTo(x + 338, y + 33); ctx.stroke();
+      // 함께 좋아한 · 주고받은 · 남긴 자리
+      const n = t > REC_T ? 55 : 54, pop = t > REC_T ? 1 + .6 * Math.exp(-(t - REC_T) * 7) : 1;
+      [['like', '8'], ['pass', String(n)], ['pin', '5']].forEach(([k, v], i) => {
+        const px = x + i * 118, py = y + 96, on = k === 'pass';
+        rr(px, py, 110, 48, 24); ctx.fillStyle = on ? INK : '#FBFBF9'; ctx.fill(); ctx.lineWidth = 1.2; ctx.strokeStyle = on ? INK : '#C9CAC5'; ctx.stroke();
+        const c = on ? '#fff' : SUB, cx = px + 38, cy = py + 24; ctx.strokeStyle = c; ctx.lineWidth = 1.6;
+        if (k === 'like') { ctx.beginPath(); ctx.arc(cx - 4, cy, 7, 0, 7); ctx.stroke(); ctx.beginPath(); ctx.arc(cx + 4, cy, 7, 0, 7); ctx.stroke(); }
+        if (k === 'pass') { ctx.beginPath(); ctx.arc(cx, cy, 8, Math.PI * 1.1, Math.PI * 1.9); ctx.stroke(); ctx.beginPath(); ctx.arc(cx, cy, 8, Math.PI * .1, Math.PI * .9); ctx.stroke(); }
+        if (k === 'pin') { ctx.beginPath(); ctx.arc(cx, cy - 2, 6, Math.PI * .8, Math.PI * 2.2); ctx.lineTo(cx, cy + 9); ctx.closePath(); ctx.stroke(); }
+        ctx.save(); ctx.translate(px + 66, py + 25); if (on) ctx.scale(pop, pop); text(v, 0, 0, 16, 600, c, 'left'); ctx.restore();
       });
-    } });
-  ARCH.place = () => { ARCH.grp.position.copy(AR_POS); ARCH.grp.rotation.set(-Math.PI / 2, 0, AR_ROT, 'YXZ'); };
-  ROWS.forEach((row, r) => row.songs.forEach((s, k) => {
-    const p = tileXY(r, k);
-    const o = el({ parent: ARCH, w: 140, h: 140, th: 1, r: 2, ox: p.x, oy: p.y, ta: TILE_T[r][k], inD: .28,
-      draw: () => { cover(s, p.x, p.y, 140); dot(row.role, p.x + 124, p.y + 16, 8); } });
-    const hgt = t => 14 + (24 + k * 15 + (2 - r) * 12) * ex(t, TILE_T[r][k] + .05, .6) + bob(t, r * 6 + k, 6) * ex(t, TILE_T[r][k] + .3);
-    o.place = t => { const h = hgt(t); atUI(o, p.x - PANEL.x + 70, p.y - PANEL.y + 70, h); o.mesh.scale.z = h; o.edges.scale.z = h; };
-    TILES.push(o); o.r = r; o.k2 = k;
-  }));
-  // 하트 → 보관함으로 날아가는 표지
-  RECV.forEach((c, i) => {
-    const o = el({ w: 96, h: 96, th: 10, r: 2, ta: HEART[i], tb: HEART[i] + FLY, inD: .08, outD: .06, pass: 3, draw: () => cover(c.song, 0, 0, 96) });
-    o.heart = i; FLYC.push(o);
+    }, dyn: t => Math.abs(t - REC_T) < .04 || (t > REC_T && t < REC_T + .6) });
+  const duoRow = (d, x, y, hl) => {
+    const w = 352;
+    rr(x, y, w, DROW.h, 10); ctx.fillStyle = hl ? '#FFFFFF' : '#FBFBF9'; ctx.fill(); ctx.lineWidth = hl ? 2.4 : 1; ctx.strokeStyle = hl ? INK : '#D4D5D0'; ctx.stroke();
+    cover(d.s, x + 8, y + 8, 48, 8, null, false);
+    text(SONG[d.s][0], x + 68, y + 26, 16, 600); text(d.w, x + w - 14, y + 24, 12, 500, SUB, 'right');
+    const yy = y + 46, me = d.f === 'dau'; let xx = x + 72;
+    dot(d.f, xx, yy, 4); xx += 9; text((me ? '나' : '아빠') + ' →', xx, yy + 1, 12, 500, SUB); ctx.font = '500 12px P'; xx += ctx.measureText((me ? '나' : '아빠') + ' → ').width + 4;
+    dot(me ? 'dad' : 'dau', xx, yy, 4); xx += 9; text((me ? '아빠' : '나') + (d.m ? ` · “${d.m}”` : ''), xx, yy + 1, 12, 500, SUB);
+  };
+  // 새 기록이 들어오면 기존 줄이 한 칸씩 내려감
+  const shift = t => DROW.gap * ss((t - REC_T + .38) / .32);
+  DUO.forEach((d, k) => {
+    const y = DROW.y0 + k * DROW.gap;
+    const o = rch({ x: DROW.x, y, w: 352, h: DROW.h }, 70 + k * 22, 3 + k, { ta: T2R.rows + k * .06, th: 10, draw: () => duoRow(d, DROW.x, y, false) }, shift);
+    REC.rows.push(o);
   });
+  REC.new = rch({ x: DROW.x, y: DROW.y0, w: 352, h: DROW.h }, 150, 9, { ta: REC_T - .01, inD: .22, th: 14,
+    draw: t => duoRow(DUO_NEW, DROW.x, DROW.y0, true) });
+  { const pl = REC.new.place; REC.new.place = t => { pl(t); REC.new.grp.position.z += 140 * Math.exp(-Math.max(0, t - REC_T) * 3.2); }; }
+  // 아빠에게서 폰 기록으로 날아드는 앨범 커버
+  REC.fly = el({ w: 96, h: 96, th: 10, r: 4, ta: RF0, tb: REC_T + .02, inD: .08, outD: .04, pass: 3, draw: () => cover(DUO_NEW.s, 0, 0, 96) });
 
   // ---------------- D: 차 디스플레이 (함께 듣는다) ----------------
   DISPEL = el({ w: DISP.w, h: DISP.h, th: 44, r: 14, ox: DISP.x, oy: DISP.y, ta: T3.disp, inD: .3,
@@ -565,7 +582,7 @@ function buildAvSeg() {
     if (k === 'dau') seg.push({ t0: DIVE_DAU, d: DIVE_DD, arc: 260, fn: t => PHONE.wp(200, 430, 30), sc: 0, ease: u => u * u * (3 - 2 * u), scE: u => Math.pow(u, 2.2) });
     else seg.push({ t0: S1 - .15 + i * .07, d: .95, arc: 260, fn: t => AV_B[k].clone().add(V(0, bob(t, i + 3, 18), 0)), sc: 1 });
     if (k === 'dad') seg.push({ t0: SPIN0, d: 1.0, arc: 200, fn: t => PHONE.wp(P.w + 150, 120, 40).add(V(0, bob(t, 9, 14), 0)), sc: 1 });
-    else { const r = ['dau', 'mom', 'son'].indexOf(k); seg.push({ t0: T2.rows - .6 + r * .06, d: 1.0, arc: 300, fn: t => ARCH.wp(-70, tileXY(r, 0).y - PANEL.y + 50, 120 + bob(t, r, 12)), sc: .8 }); }
+    else if (k === 'dau') seg.push({ t0: SPIN1 - .2, d: .9, arc: 220, fn: t => PHONE.wp(-150, 160, 40).add(V(0, bob(t, 4, 12), 0)), sc: 1 });
     const su = SEATS[k][0] * CAR.s, sv = SEATS[k][1] * CAR.s;
     seg.push({ t0: S3 - .45 + i * .1, d: 1.3, arc: 420, fn: t => DSEL.car.wp(su, sv, 230 + bob(t, i, 10)), sc: .6 });
     seg.push({ t0: SEAT_T[k] - .42, d: .42, arc: 0, fn: t => DSEL.car.wp(su, sv, 45), sc: .52 });

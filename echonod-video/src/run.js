@@ -11,6 +11,7 @@ function carDir(t) { const d = cws(t + .45).sub(cws(t - .45)); d.y = 0; return d
 function chase(t, back, side, up) { const c = cws(t), d = carDir(t), s = V(-d.z, 0, d.x); return c.clone().add(d.clone().multiplyScalar(-back)).add(s.multiplyScalar(side)).add(V(0, up, 0)); }
 function buildCam() {
   const n = PHF.normal, xa = PHF.xAxis, M = PHF(200, 430, 170), O = PHF(200, 430, 100), Lst = PHF(200, 360, 140), Q = PHF(200, 704, 254), B = PHF(200, 777, 366);
+  const P2 = frame(PH2_POS, PH2_ROT, false, P.w, P.h), n2 = P2.normal, x2 = P2.xAxis, L2 = P2(200, 380, 100);
   const dn = DPF.normal, dx = DPF.xAxis, G = DPF(300, 657, 363);
   const add = (...vs) => vs.reduce((a, b) => a.clone().add(b), V());
   const mul = (v, s) => v.clone().multiplyScalar(s);
@@ -27,11 +28,11 @@ function buildCam() {
     { t: 6.95, p: add(Q, mul(n, 860), mul(xa, 90), V(0, 80, 0)), l: Q, fov: 27 },
     { t: 7.3, p: add(B, mul(n, 1000), mul(xa, -380), V(0, -120, 0)), l: B.clone().add(V(0, 120, 0)), fov: 30, roll: 5 },
     { t: 8.05, p: t => planeAt(t).add(V(-520, 160, 760)), l: t => planeAt(t + .12), fov: 46, roll: -8 },
-    { t: 8.85, p: V(1250, 980, 1900), l: V(1800, 720, 0), fov: 50, roll: -3 },
-    { t: 9.35, p: V(1450, 1150, 2450), l: V(2100, 320, 800), fov: 44 },
-    { t: 10.5, p: V(2650, 2550, 1020), l: V(2650, 0, 830), fov: 42, up: V(0, 0, -1) },
-    { t: 11.6, p: V(1850, 520, 1750), l: V(2650, 60, 700), fov: 34, roll: -4 },
-    { t: 12.65, p: V(2350, 700, 2000), l: V(2600, 60, 800), fov: 32 },
+    { t: 9.0, p: add(AV_B.dad, V(-300, 60, 640)), l: add(AV_B.dad, V(0, 30, 0)), fov: 36, roll: -3 },
+    { t: 9.95, p: add(P2(200, 430, 0), mul(n2, 2000), V(0, 380, 0)), l: P2(200, 430, 0), fov: 40, roll: 3 },
+    { t: 10.75, p: add(L2, mul(n2, 1250), mul(x2, 320), V(0, 160, 0)), l: L2, fov: 34 },
+    { t: 11.4, p: add(P2(200, 340, 100), mul(n2, 920), mul(x2, -140), V(0, 40, 0)), l: P2(200, 340, 120), fov: 30, roll: -3 },
+    { t: 12.4, p: add(P2(200, 430, 0), mul(n2, 1550), mul(x2, 850), V(0, 420, 0)), l: P2(200, 430, 0), fov: 40 },
     { t: 13.75, p: V(3450, 1000, 2700), l: V(4650, 560, -380), fov: 46 },
     { t: 14.9, p: add(DP_POS, mul(dn, 800)).setY(90), l: add(DP_POS, V(0, 150, 0), mul(dn, 200)), fov: 58, roll: 7 },
     { t: 16.05, p: add(DP_POS, mul(dn, 1100), mul(dx, -500)).setY(260), l: add(DP_POS, mul(dn, 250)), fov: 48 },
@@ -188,8 +189,13 @@ function placeAll() {
       const s = avState(k, t);
       if (s.sc < .03) { o.grp.visible = false; return; }
       o.grp.position.copy(s.p);
-      const pulse = k === 'dad' && t > PLANE1 && t < PLANE1 + 1 ? 1 + Math.exp(-(t - PLANE1) * 6) * .25 : 1;
-      o.inner.scale.multiplyScalar(s.sc * pulse);
+      o.inner.scale.multiplyScalar(s.sc);
+      // 아빠: 비행기를 받는 순간 꾹 눌렸다가 통통 튀어 오름
+      if (k === 'dad' && t > PLANE1 && t < PLANE1 + 1.4) {
+        const e = t - PLANE1, w = Math.exp(-e * 4.2) * Math.sin(e * 21);
+        o.inner.scale.multiply(V(1 - .22 * w, 1 + .3 * w, 1));
+        o.grp.position.y += 110 * Math.exp(-e * 3.5) * Math.abs(Math.sin(e * 8.5));
+      }
       faceCam(o, .82);
       if (s.fly !== undefined) o.grp.rotateZ(Math.sin(s.fly * Math.PI) * .6);
     };
@@ -199,6 +205,12 @@ function placeAll() {
     PLANE.grp.position.copy(p); PLANE.grp.lookAt(q); PLANE.grp.rotateZ(Math.sin(t * 6) * .35 + ss((t - PLANE0 - .35) / .5) * Math.PI * 2);
     PLANE.inner.scale.multiplyScalar(3);
   };
+  REC.flyAt = t => {
+    const u = eio((t - RF0) / (REC_T - RF0)), a = AV.dad.grp.position.clone(), b = PHONE.wp(56, DROW.y0 - P.y + 32, 40);
+    const c = a.clone().lerp(b, .5).add(V(0, 360, 0)).add(PHONE.wp(0, 0, 300).sub(PHONE.wp(0, 0, 0)));
+    return { p: a.multiplyScalar((1 - u) * (1 - u)).add(c.multiplyScalar(2 * u * (1 - u))).add(b.multiplyScalar(u * u)), u };
+  };
+  REC.fly.place = t => { const f = REC.flyAt(t); REC.fly.grp.position.copy(f.p); REC.fly.grp.quaternion.copy(PHONE.grp.quaternion); REC.fly.grp.rotateZ((1 - f.u) * 2.4); REC.fly.inner.scale.multiplyScalar(lerp(1.3, .5, f.u)); };
   NOTE.place = t => { NOTE.grp.position.copy(AV.dad.grp.position).add(V(0, 230, 40)); yFace(NOTE); };
   FLYC.forEach(o => {
     if (o.send) o.place = t => { const u = eio((t - o.send.t) / .7); o.grp.position.copy(sendAt(o.send, u)); faceCam(o, .6); o.grp.rotateZ(u * 4); };
@@ -241,21 +253,15 @@ function defineJobs() {
   bigRipple(SEND, PH_L.btn, 176, 29, 4, 260);
   job({ t: PLANE1 + .08, role: 'dad', n: 14, kind: 'click', el: AV.dad, u: 66, v: 66, ripple: .8 });
   bigRipple(PLANE1, AV.dad, 66, 66, 3, 200);
-  job({ t: PLANE1 + .12, role: 'dad', n: 6, el: NOTE });
   SENDS.forEach(s => { job({ t: s.t, role: s.a, n: 10, kind: 'click', el: AV[s.a], u: 66, v: 66, ripple: .8 }); bigRipple(s.t + .7, AV[s.b], 66, 66, 2, 160); });
   // C
   job({ t: SPIN0 + .05, role: 'dad', n: 12, kind: 'click', el: PHONE, u: P.w - 20, v: 300, ripple: .6, lead: .25 });
-  job({ t: T2.panel, role: 'dad', n: 1, kind: 'drag', el: ARCH, lead: .3 });
-  job({ t: T2.panel, role: 'all', n: 20, el: ARCH, box: false, ripple: .3 });
-  bigRipple(T2.panel, ARCH, PANEL.w / 2, PANEL.h / 2, 3, 600);
-  RCARDS.forEach((o, i) => job({ t: T2.cards + i * .06, role: RECV[i].role, n: 8, el: o }));
-  TILES.forEach(o => { if (o.k2) job({ t: o.ta, role: ROWS[o.r].role, n: 5, el: o }); });
-  HEART.forEach((ht, i) => {
-    job({ t: ht, role: 'dad', n: 18, kind: 'click', el: RCARDS[i], u: RCARDS[i].hx, v: RCARDS[i].hy, ripple: .9, lead: .3 });
-    bigRipple(ht, RCARDS[i], RCARDS[i].hx, RCARDS[i].hy, 2, 180);
-    job({ t: TILE_T[i][0], role: 'dad', n: 6, kind: 'click', el: TILES[i * 6], u: 70, v: 70, ripple: .8 });
-    bigRipple(TILE_T[i][0], TILES[i * 6], 70, 70, 2, 200);
-  });
+  job({ t: T2R.head, role: 'dad', n: 8, el: REC.head });
+  REC.rows.forEach((o, k) => job({ t: o.ta, role: k % 2 ? 'dau' : 'dad', n: 5, el: o }));
+  job({ t: RF0, role: 'dad', n: 14, kind: 'click', el: AV.dad, u: 66, v: 66, ripple: .9, lead: .3 });
+  job({ t: REC_T, role: 'all', n: 24, kind: 'click', el: REC.new, u: 176, v: 32, ripple: .8, lead: .3 });
+  bigRipple(REC_T, REC.new, 176, 32, 4, 300);
+  job({ t: REC_T + .1, role: 'dau', n: 6, el: REC.new });
   // D
   job({ t: T3.disp, role: 'all', n: 1, kind: 'drag', el: DISPEL, lead: .3 });
   job({ t: T3.disp, role: 'all', n: 26, el: DISPEL, box: false, ripple: .3 });
@@ -370,7 +376,7 @@ function cursorTarget(c, t) {
     const p = caretXY(t), s = scr(PH_L.msg.wp(p.x - (P.x + 24), 28, 2));
     return { x: s.x + Math.cos(c.p1 + t * 3) * 40 * c.r0 + 10, y: s.y + Math.sin(c.p2 + t * 3) * 30 * c.r0 + 16, k: 160 };
   }
-  for (let i = 0; i < 3; i++) if (c === CARRIERS[i] && t >= HEART[i] && t <= HEART[i] + FLY) { const s = scr(heartAt(i, t).p); return { x: s.x, y: s.y, k: 500 }; }
+  if (c === CARRIERS[0] && t >= RF0 && t <= REC_T) { const s = scr(REC.flyAt(t).p); return { x: s.x, y: s.y, k: 500 }; }
   const p = idleTarget(c, t);
   return { x: p.x, y: p.y, k: c.k * (t > S5 && t < BURST ? 2.4 : 1) };
 }
@@ -400,7 +406,7 @@ function cursorAlpha(c, t) {
   for (const b of c.busy) { if (t < b.t0 - .12 || t > b.t1 + .3) continue; a = Math.max(a, Math.min(clamp((t - (b.t0 - .12)) / .12), clamp((b.t1 + .3 - t) / .3))); }
   if (c.role === 'dau' && c.i < 12 && t >= T1.type0 - .15 && t <= T1.type1 + .3) a = Math.max(a, Math.min(clamp((t - T1.type0 + .15) / .15), clamp((T1.type1 + .3 - t) / .3)));
   if (t >= S4 && c.i % 4 === 0 && t >= DRAW0 - .25 && t < DRAW1 + .5) a = Math.max(a, Math.min(clamp((t - DRAW0 + .25) / .15), clamp((DRAW1 + .5 - t) / .3)));
-  for (let i = 0; i < 3; i++) if (c === CARRIERS[i] && t >= HEART[i] - .1 && t <= HEART[i] + FLY + .3) a = Math.max(a, Math.min(clamp((t - HEART[i] + .1) / .1), clamp((HEART[i] + FLY + .3 - t) / .3)));
+  if (c === CARRIERS[0] && t >= RF0 - .1 && t <= REC_T + .3) a = Math.max(a, Math.min(clamp((t - RF0 + .1) / .1), clamp((REC_T + .3 - t) / .3)));
   return a;
 }
 
@@ -536,12 +542,11 @@ function frameType(t) {
 let HEROES = null;
 function heroes() {
   if (HEROES) return HEROES;
-  const heart0 = FLYC.find(o => o.heart === 0);
   HEROES = [
     { H: (PREV[0].t + T1.sel) / 2, pre: (T1.sel - PREV[0].t) / 2 + .2, post: (T1.sel - PREV[0].t) / 2 + .22, set: new Set(GRID.map((g, i) => PH_L['g' + i])), br: t => t < PREV[1].t ? [PH_L['g' + PREV[0].i], PREV[0].t - .2] : t < T1.sel ? [PH_L.g0, PREV[1].t] : [PH_L.g0, T1.sel] },
     { H: (T1.type0 + T1.type1) / 2, pre: (T1.type1 - T1.type0) / 2 + .3, post: (T1.type1 - T1.type0) / 2 + .05, set: new Set([PH_L.msg, AV.dau]), br: t => [PH_L.msg, T1.type0 - .3] },
-    { H: SEND, pre: .5, post: 1.75, a: .72, w: .42, set: new Set([PH_L.btn, PLANE, AV.dad, AV.dau, NOTE]), br: t => t < SEND + .15 ? [PH_L.btn, SEND - .5] : t < PLANE1 - .05 ? [PLANE, SEND + .15] : [NOTE, PLANE1 - .05] },
-    { H: HEART[0], pre: .55, post: .95, a: .7, w: .4, set: new Set([RCARDS[0], heart0, TILES[0], AV.dad]), br: t => t < HEART[0] + .25 ? [RCARDS[0], HEART[0] - .55] : [TILES[0], HEART[0] + .25] },
+    { H: SEND, pre: .5, post: 1.75, a: .72, w: .42, set: new Set([PH_L.btn, PLANE, AV.dad, AV.dau]), br: t => t < SEND + .15 ? [PH_L.btn, SEND - .5] : t < PLANE1 - .05 ? [PLANE, SEND + .15] : [AV.dad, PLANE1 - .05] },
+    { H: HEART[0], pre: .6, post: 1.0, a: .7, w: .4, set: new Set([REC.new, REC.head, REC.fly, AV.dad, AV.dau]), br: t => t < REC_T + .05 ? [REC.fly, RF0] : [REC.new, REC_T + .05] },
     { H: MIX_T, pre: .6, post: 1.4, a: .72, w: .45, set: new Set([DSEL.btn, DSEL.plh, SPH, ...ROWEL]), br: t => t < MIX_T + .45 ? [DSEL.btn, MIX_T - .6] : [DSEL.plh, MIX_T + .45] },
     { H: PINS[0].hit, pre: .6, post: 1.3, a: .7, w: .42, set: new Set([PINEL[0], RPL[0], CARBOX, ...RK.map(k => AV[k])]), br: t => t < PINS[0].hit + .15 ? [PINEL[0], PINS[0].hit - .6] : [RPL[0], PINS[0].hit + .15] },
   ];
@@ -583,6 +588,30 @@ function heroFx(t) {
 // =====================================================================
 //  프레임
 // =====================================================================
+// 아빠가 노래를 받은 순간: 프사 둘레로 소리 막대가 춤추고, 음표와 하트가 피어오름
+function dadJoy(t) {
+  const e = t - PLANE1; if (e < 0 || e > 1.6 || !AV.dad.grp.visible) return;
+  const c = scr(AV.dad.grp.position), rt = V(1, 0, 0).applyQuaternion(camera.quaternion);
+  const q = scr(AV.dad.grp.position.clone().add(rt.multiplyScalar(AV.dad.R * AV.dad.inner.scale.x))); if (!c.ok) return;
+  const r = Math.hypot(q.x - c.x, q.y - c.y), env = clamp(e / .08) * clamp((1.6 - e) / .5);
+  ctx.save(); ctx.globalAlpha = env; ctx.strokeStyle = INK; ctx.fillStyle = INK; ctx.lineCap = 'round';
+  // 둘레 이퀄라이저
+  ctx.lineWidth = Math.max(2, r * .05);
+  for (let i = 0; i < 36; i++) {
+    const a = i / 36 * Math.PI * 2, h = r * (.08 + .32 * Math.abs(Math.sin(t * 9 + i * 1.7)) * Math.exp(-e * 1.2) * (.6 + .4 * Math.sin(i * 2.3 + t * 4)));
+    const r0 = r * 1.28; ctx.beginPath(); ctx.moveTo(c.x + Math.cos(a) * r0, c.y + Math.sin(a) * r0); ctx.lineTo(c.x + Math.cos(a) * (r0 + h), c.y + Math.sin(a) * (r0 + h)); ctx.stroke();
+  }
+  // 음표 셋 + 하트
+  const note = (x, y, s) => { ctx.save(); ctx.translate(x, y); ctx.scale(s, s); ctx.beginPath(); ctx.ellipse(0, 0, 7, 5, -.4, 0, 7); ctx.fill(); ctx.lineWidth = 2.2; ctx.beginPath(); ctx.moveTo(6, -2); ctx.lineTo(6, -26); ctx.quadraticCurveTo(14, -20, 16, -12); ctx.stroke(); ctx.restore(); };
+  [[-1.1, .05], [1.0, .18], [-.3, .3]].forEach(([dx, d0], i) => {
+    const u = clamp((e - d0) / 1.1); if (u <= 0) return;
+    ctx.globalAlpha = env * Math.sin(u * Math.PI);
+    note(c.x + dx * r * (1 + u * .4) + Math.sin(u * 6 + i) * 10, c.y - r * (1.1 + u * 1.6), r / 45 * (.8 + .4 * eo(u * 2)));
+  });
+  const hu = clamp((e - .1) / .9);
+  if (hu > 0) { ctx.globalAlpha = env * Math.min(1, (1 - hu) * 3); const s = r / 22 * back(clamp(hu * 3)); ctx.save(); ctx.translate(c.x + r * .9, c.y - r * 1.25 - hu * r * .6); ctx.scale(s, s); ctx.fill(heartPath()); ctx.restore(); }
+  ctx.restore();
+}
 function draw(f) {
   stepTo(f);
   const rt = f / FPS, t = tw(rt);
@@ -591,7 +620,7 @@ function draw(f) {
   renderer.render(scene, camera);
   ctx = mainCtx; ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.drawImage(glc, 0, 0);
-  ripples(t); clickTrace(t); boxes(t); heroFx(t); frameType(rt); drawCursors(t);
+  ripples(t); clickTrace(t); boxes(t); dadJoy(t); heroFx(t); frameType(rt); drawCursors(t);
   if (rt < .12) { ctx.fillStyle = `rgba(230,231,227,${1 - rt / .12})`; ctx.fillRect(0, 0, W, H); }
 }
 async function init() {

@@ -49,6 +49,11 @@ env = np.sin(np.pi * np.linspace(0, 1, n)) ** 1.5 * .3
 pan = np.linspace(0, 1, n)
 fx[a:b, 0] += seg * env * np.cos(pan * np.pi / 2) * 1.3
 fx[a:b, 1] += seg * env * np.sin(pan * np.pi / 2) * 1.3
+# 아빠가 받는 순간: 맑은 차임 두 번 (도-솔, 미-도)
+for t0, fs in [(8.75, (1046.5, 1568.0)), (8.9, (1318.5, 2093.0))]:
+    m = int(1.4 * sr); t = np.arange(m) / sr
+    ch = sum(np.sin(2 * np.pi * f * t) * a for f, a in zip(fs, (.22, .12))) * np.exp(-t * 3.2) * (1 - np.exp(-t * 400))
+    j = int(t0 * sr); L = min(m, len(x) - j); fx[j:j + L, 0] += ch[:L]; fx[j:j + L, 1] += ch[:L]
 x[:, 0] *= duck; x[:, 1] *= duck
 x += fx
 x /= max(1, np.abs(x).max() / .97)

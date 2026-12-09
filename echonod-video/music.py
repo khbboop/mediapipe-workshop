@@ -1,4 +1,5 @@
-"""ECHO NOD 30초 영상용 배경음악 합성 (128 BPM, 16마디 = 30초).
+"""ECHO NOD 40초 영상용 배경음악 합성 (128 BPM, 약 21마디 = 40초).
+  6    : 차 안 탑승 장면 — 킥 빠진 브레이크다운 → 7마디에 다시 들어옴
 
 구성 (마디 단위, 1마디 = 1.875초)
   0-1  : 인트로 빌드 (아르페지오 + 하이햇 + 스네어 롤 + 라이저)
@@ -15,7 +16,7 @@ SR = 44100
 BPM = 128
 BEAT = 60 / BPM
 BAR = BEAT * 4
-DUR = 30.0
+DUR = 40.0
 N = int(SR * DUR)
 rng = np.random.default_rng(7)
 out = np.zeros((N, 2))
@@ -145,11 +146,11 @@ K, CL, OH = kick(), clap(), hat(True)
 duck = np.ones(N)  # 사이드체인
 step = BEAT / 4
 
-for bar in range(16):
+for bar in range(22):
     b0 = bar * BAR
     root, chord = PROG[bar % 4]
-    intro = bar < 2
-    end = bar >= 15
+    intro = bar < 2 or bar == 6
+    end = bar >= 21
     for beat in range(4):
         tb = b0 + beat * BEAT
         if not intro:
@@ -186,12 +187,13 @@ for i in range(16):
 add(riser(BAR), BAR, 0.35)
 
 # 드롭 크래시
-for t0 in (2 * BAR, 6 * BAR, 11 * BAR, 14 * BAR):
+for t0 in (2 * BAR, 5 * BAR, 7 * BAR, 12 * BAR, 16 * BAR, 19 * BAR):
     add(crash(), t0, 0.5)
 # 장면 전환 전 라이저
-add(riser(BAR), 13 * BAR, 0.32)
+for b in (6, 11, 15, 18):
+    add(riser(BAR), b * BAR, 0.32)
 # 마지막: 코드 링아웃
-add(supersaw([60, 64, 67, 72, 76], 2.0, 2600), 29.0, 0.5)
+add(supersaw([60, 64, 67, 72, 76], 2.0, 2600), 39.0, 0.5)
 
 out[:, 0] *= duck
 out[:, 1] *= duck

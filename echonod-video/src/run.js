@@ -11,7 +11,7 @@ function carDir(t) { const d = cws(t + .45).sub(cws(t - .45)); d.y = 0; return d
 function chase(t, back, side, up) { const c = cws(t), d = carDir(t), s = V(-d.z, 0, d.x); return c.clone().add(d.clone().multiplyScalar(-back)).add(s.multiplyScalar(side)).add(V(0, up, 0)); }
 function buildCam() {
   const n = PHF.normal, xa = PHF.xAxis, M = PHF(200, 430, 170), O = PHF(200, 430, 100), Lst = PHF(200, 360, 140), Q = PHF(200, 704, 254), B = PHF(200, 777, 366);
-  const P2 = frame(PH2_POS, PH2_ROT, false, P.w, P.h), n2 = P2.normal, x2 = P2.xAxis, L2 = P2(200, 380, 100);
+  const C = CARW, P2 = frame(PH2_POS, PH2_ROT, false, P.w, P.h), n2 = P2.normal, x2 = P2.xAxis, L2 = P2(200, 380, 100);
   const dn = DPF.normal, dx = DPF.xAxis, G = DPF(300, 657, 363);
   const add = (...vs) => vs.reduce((a, b) => a.clone().add(b), V());
   const mul = (v, s) => v.clone().multiplyScalar(s);
@@ -28,27 +28,40 @@ function buildCam() {
     { t: 6.95, p: add(Q, mul(n, 860), mul(xa, 90), V(0, 80, 0)), l: Q, fov: 27 },
     { t: 7.3, p: add(B, mul(n, 1000), mul(xa, -380), V(0, -120, 0)), l: B.clone().add(V(0, 120, 0)), fov: 30, roll: 5 },
     { t: 8.05, p: t => planeAt(t).add(V(-520, 160, 760)), l: t => planeAt(t + .12), fov: 46, roll: -8 },
-    { t: 9.0, p: add(AV_B.dad, V(-300, 60, 640)), l: add(AV_B.dad, V(0, 30, 0)), fov: 36, roll: -3 },
-    { t: 9.95, p: add(P2(200, 430, 0), mul(n2, 2000), V(0, 380, 0)), l: P2(200, 430, 0), fov: 40, roll: 3 },
-    { t: 10.75, p: add(L2, mul(n2, 1250), mul(x2, 320), V(0, 160, 0)), l: L2, fov: 34 },
-    { t: 11.4, p: add(P2(200, 340, 100), mul(n2, 920), mul(x2, -140), V(0, 40, 0)), l: P2(200, 340, 120), fov: 30, roll: -3 },
-    { t: 12.4, p: add(P2(200, 430, 0), mul(n2, 1550), mul(x2, 850), V(0, 420, 0)), l: P2(200, 430, 0), fov: 40 },
-    { t: 13.75, p: V(3450, 1000, 2700), l: V(4650, 560, -380), fov: 46 },
-    { t: 14.9, p: add(DP_POS, mul(dn, 800)).setY(90), l: add(DP_POS, V(0, 150, 0), mul(dn, 200)), fov: 58, roll: 7 },
-    { t: 16.05, p: add(DP_POS, mul(dn, 1100), mul(dx, -500)).setY(260), l: add(DP_POS, mul(dn, 250)), fov: 48 },
-    { t: 16.95, p: add(DP_POS, mul(dx, 1700), mul(dn, 900), V(0, 150, 0)), l: add(DP_POS, mul(dn, 250), mul(dx, 200)), fov: 40, roll: -6 },
-    { t: 18.0, p: add(DP_POS, mul(dx, 1100), mul(dn, 1300), V(0, 350, 0)), l: add(G, mul(dx, 300)), fov: 36 },
-    { t: 19.45, p: add(G, mul(dn, 950), mul(dx, 120), V(0, 120, 0)), l: G, fov: 27 },
-    { t: 20.45, p: add(DPF(310, 321, 175), mul(dn, 950), mul(dx, -420), V(0, 260, 0)), l: DPF(310, 321, 175), fov: 34, roll: -3 },
-    { t: 21.35, p: t => carFlyPos(t).add(V(-650, 380, 1250)), l: t => carFlyPos(t), fov: 40 },
-    { t: 22.15, p: t => carFlyPos(t).add(V(-450, 900, 900)), l: t => carFlyPos(t), fov: 40, roll: -4 },
-    { t: 23.1, p: t => chase(t, 700, -320, 600), l: t => cws(t + .35), fov: 42, roll: -5 },
-    { t: 24.1, p: t => chase(t, 470, 300, 260), l: t => cws(t + .3), fov: 40, roll: 0 },
-    { t: 25.1, p: t => chase(t, 100, 580, 220), l: t => cws(t + .2).add(V(0, 40, 0)), fov: 42, roll: 4 },
-    { t: 26.0, p: t => chase(t, -250, 720, 560), l: t => cws(t), fov: 42 },
-    { t: 27.25, p: V(2500, 4600, 6300), l: V(2500, 300, 300), fov: 40 },
-    { t: 28.35, p: add(F_SPH, V(0, -120, 2300)), l: add(F_SPH, V(0, -260, 0)), fov: 36 },
-    { t: 30.5, p: add(F_SPH, V(0, -140, 2050)), l: add(F_SPH, V(0, -260, 0)), fov: 36 },
+    // 02 받는다 · 차
+    { t: 9.05, p: C(250, 120, -175), l: C(10, 45, 0), fov: 40, roll: -3 },
+    { t: 9.85, p: C(70, 140, -250), l: C(-4, 50, -14), fov: 40 },
+    { t: 10.7, p: C(-105, 160, -30), l: C(10, 50, 0), fov: 44, roll: 2 },
+    { t: 11.5, p: C(-36, 60, 5), l: C(21, 50, 0), fov: 44 },
+    { t: 12.5, p: C(-18, 58, 3), l: C(21, 50.5, 0), fov: 42 },
+    { t: 13.35, p: C(-24, 59, 7), l: C(6, 51, -7), fov: 46, roll: -3 },
+    { t: 14.5, p: C(-12, 60, 4), l: C(21, 50, 6), fov: 36 },
+    { t: 15.3, p: C(-8, 58, 2), l: C(21, 50, 7), fov: 33, roll: 2 },
+    { t: 16.15, p: C(-230, 210, 260), l: C(-10, 115, 0), fov: 46 },
+    // 쌓인다 · 딸의 폰
+    { t: 17.05, p: add(P2(200, 430, 0), mul(n2, 2600), mul(x2, -900), V(0, 700, 0)), l: P2(200, 430, 0).lerp(C(0, 100, 0), .35), fov: 42 },
+    { t: 17.95, p: add(L2, mul(n2, 1350), mul(x2, 300), V(0, 200, 0)), l: L2, fov: 36 },
+    { t: 18.85, p: add(P2(200, 300, 100), mul(n2, 950), mul(x2, -140), V(0, 40, 0)), l: P2(200, 300, 120), fov: 31, roll: -3 },
+    { t: 19.9, p: add(P2(200, 430, 0), mul(n2, 1700), mul(x2, 800), V(0, 400, 0)), l: P2(200, 430, 0), fov: 40 },
+    // 03 함께 듣는다 · 차 안
+    { t: 21.1, p: C(-170, 150, 95), l: C(0, 50, 0), fov: 44, roll: 3 },
+    { t: 22.4, p: C(-50, 92, 0), l: C(10, 48, 0), fov: 52 },
+    { t: 23.9, p: C(-46, 86, -8), l: C(10, 49, 0), fov: 50, roll: -2 },
+    { t: 25.1, p: C(-20, 64, -6), l: C(21, 50, 6), fov: 40 },
+    { t: 26.5, p: C(-10, 58, 6), l: C(21, 50, 13), fov: 34, roll: 2 },
+    { t: 27.7, p: C(-62, 122, -72), l: C(0, 50, 0), fov: 44 },
+    // 04 추억한다 · 지도
+    { t: 28.7, p: C(-150, 210, -160), l: C(0, 40, 0), fov: 46 },
+    { t: 29.6, p: t => carFlyPos(t).add(V(-650, 480, 1350)), l: t => carFlyPos(t), fov: 42 },
+    { t: 30.5, p: t => carFlyPos(t).add(V(-450, 900, 900)), l: t => carFlyPos(t), fov: 40, roll: -4 },
+    { t: 31.4, p: t => chase(t, 700, -320, 600), l: t => cws(t + .35), fov: 42, roll: -5 },
+    { t: 32.4, p: t => chase(t, 470, 300, 260), l: t => cws(t + .3), fov: 40, roll: 0 },
+    { t: 33.4, p: t => chase(t, 100, 580, 220), l: t => cws(t + .2).add(V(0, 40, 0)), fov: 42, roll: 4 },
+    { t: 34.5, p: t => chase(t, -250, 720, 560), l: t => cws(t), fov: 42 },
+    // 마무리
+    { t: S5 + 1.0, p: V(2800, 4600, 6800), l: V(2800, 300, 600), fov: 40 },
+    { t: S5 + 2.1, p: add(F_SPH, V(0, -120, 2300)), l: add(F_SPH, V(0, -260, 0)), fov: 36 },
+    { t: DUR + .5, p: add(F_SPH, V(0, -140, 2050)), l: add(F_SPH, V(0, -260, 0)), fov: 36 },
   ];
 }
 const kv = (x, t) => typeof x === 'function' ? x(t) : x.clone();
@@ -106,7 +119,7 @@ function updateWorld(t) {
       o.lifeA = a;
       o.alpha = a * (o.world ? WORLD_DIM : 1) * (FZ && !inFocus(o, FZ.set) ? 1 - .66 * FZ.s : 1);
       if (o.place) o.place(t, o);
-      for (const m of o.mats) { if (m.base === undefined) m.base = m.opacity; m.opacity = m.base * o.alpha; m.transparent = m.transparent || o.alpha < .999; }
+      for (const m of o.mats) { if (m.base === undefined) m.base = m.opacity; m.opacity = m.base * o.alpha * (m.fk === undefined ? 1 : m.fk); m.transparent = m.transparent || o.alpha < .999; }
     }
     scene.updateMatrixWorld(true);
   }
@@ -127,12 +140,11 @@ function updateWorld(t) {
   setShadow(SHADOWS.sph, sp, sr * 1.9, sr * 1.9, SPH.grp.visible ? 1 : 0);
   RK.forEach(k => { const o = AV[k]; setShadow(SHADOWS[k], o.grp.position, o.R * 1.7 * o.inner.scale.x, o.R * 1.7 * o.inner.scale.x, o.grp.visible ? 1 : 0); });
   setShadow(SHADOWS.phone, PHONE.grp.position, 520 * PHONE.inner.scale.x, 200 * PHONE.inner.scale.x, PHONE.grp.visible ? 1 : 0); SHADOWS.phone.rotation.z = PHONE.grp.rotation.y;
-  setShadow(SHADOWS.disp, DP_POS.clone().add(DPF.normal.clone().multiplyScalar(120)), 1900 * DISPEL.inner.scale.x, 420, DISPEL.grp.visible ? 1 : 0); SHADOWS.disp.rotation.z = DP_ROT;
   // 비행기 궤적
-  if (t >= PLANE0 && t <= SPIN0) {
+  if (t >= PLANE0 && t <= S2 + .5) {
     const pts = []; const u = clamp((t - PLANE0) / (PLANE1 - PLANE0));
     for (let i = 0; i < 80; i++) pts.push(planeAt(PLANE0 + (PLANE1 - PLANE0) * pu(u) * i / 79));
-    setLine(LINES.plane, pts, clamp((SPIN0 - t) / .4));
+    setLine(LINES.plane, pts, clamp((S2 + .5 - t) / .4));
   } else setLine(LINES.plane, null);
   SENDS.forEach(s => {
     if (t < s.t || t > SPIN0) return setLine(s.line, null);
@@ -147,10 +159,10 @@ function updateWorld(t) {
 // 비행 속도: 버튼에서 확 튀어나가고 도착 전 천천히 내려앉음
 function pu(u) { u = clamp(u); return 1 - Math.pow(1 - u, 2.2) * (1 - u * .0); }
 function planeAt(t) {
-  const a = PH_L.btn.wp(176, 29, 30), b = AV.dad.grp.position.clone().add(V(0, 40, 0));
+  const a = PH_L.btn.wp(176, 29, 30), b = CARW(27, 52, 0);
   const u = clamp((t - PLANE0) / (PLANE1 - PLANE0));
   // 화면 밖(카메라 쪽)으로 튀어나왔다가 높이 솟아 아빠에게 내려앉는 곡선
-  const c1 = a.clone().add(PHF.normal.clone().multiplyScalar(700)).add(V(0, 380, 0)), c2 = b.clone().add(V(-300, 900, 500));
+  const c1 = a.clone().add(PHF.normal.clone().multiplyScalar(700)).add(V(0, 380, 0)), c2 = b.clone().add(CAR_FWD.clone().multiplyScalar(1300)).add(V(0, 900, 0));
   const m = 1 - u;
   return a.clone().multiplyScalar(m * m * m).add(c1.multiplyScalar(3 * m * m * u)).add(c2.multiplyScalar(3 * m * u * u)).add(b.multiplyScalar(u * u * u));
 }
@@ -187,14 +199,15 @@ function placeAll() {
     const o = AV[k];
     o.place = t => {
       const s = avState(k, t);
+      o.inCar = !!s.car;
       if (s.sc < .03) { o.grp.visible = false; return; }
       o.grp.position.copy(s.p);
       o.inner.scale.multiplyScalar(s.sc);
       // 아빠: 비행기를 받는 순간 꾹 눌렸다가 통통 튀어 오름
-      if (k === 'dad' && t > PLANE1 && t < PLANE1 + 1.4) {
-        const e = t - PLANE1, w = Math.exp(-e * 4.2) * Math.sin(e * 21);
+      if (k === 'dad' && t > REACT && t < REACT + 1.4) {
+        const e = t - REACT, w = Math.exp(-e * 4.2) * Math.sin(e * 21);
         o.inner.scale.multiply(V(1 - .22 * w, 1 + .3 * w, 1));
-        o.grp.position.y += 110 * Math.exp(-e * 3.5) * Math.abs(Math.sin(e * 8.5));
+        o.grp.position.y += 110 * s.sc * Math.exp(-e * 3.5) * Math.abs(Math.sin(e * 8.5));
       }
       faceCam(o, .82);
       if (s.fly !== undefined) o.grp.rotateZ(Math.sin(s.fly * Math.PI) * .6);
@@ -205,12 +218,15 @@ function placeAll() {
     PLANE.grp.position.copy(p); PLANE.grp.lookAt(q); PLANE.grp.rotateZ(Math.sin(t * 6) * .35 + ss((t - PLANE0 - .35) / .5) * Math.PI * 2);
     PLANE.inner.scale.multiplyScalar(3);
   };
-  REC.flyAt = t => {
-    const u = eio((t - RF0) / (REC_T - RF0)), a = AV.dad.grp.position.clone(), b = PHONE.wp(56, DROW.y0 - P.y + 32, 40);
-    const c = a.clone().lerp(b, .5).add(V(0, 360, 0)).add(PHONE.wp(0, 0, 300).sub(PHONE.wp(0, 0, 0)));
-    return { p: a.multiplyScalar((1 - u) * (1 - u)).add(c.multiplyScalar(2 * u * (1 - u))).add(b.multiplyScalar(u * u)), u };
+  // ⊚: 디스플레이 담기 버튼에서 솟아 차 위에 머물다가 폰의 '함께 좋아한' 버튼으로
+  SYM.at = t => {
+    const a = CDS.save.wp(48, 48, 30), hov = CARW(-10, 130, 0).add(V(0, bob(t, 3, 40), 0));
+    if (t < RF0) { const u = eo((t - SYM_UP) / 1.0); const p = a.lerp(hov, u); return { p, u: 0, s: lerp(.4, 1.2, u) }; }
+    const u = eio((t - RF0) / (REC_T - RF0)), b = REC.head.wp(55, 120, 30);
+    const c = hov.clone().lerp(b, .5).add(V(0, 900, 0));
+    return { p: hov.multiplyScalar((1 - u) * (1 - u)).add(c.multiplyScalar(2 * u * (1 - u))).add(b.multiplyScalar(u * u)), u, s: lerp(1.2, .55, u) };
   };
-  REC.fly.place = t => { const f = REC.flyAt(t); REC.fly.grp.position.copy(f.p); REC.fly.grp.quaternion.copy(PHONE.grp.quaternion); REC.fly.grp.rotateZ((1 - f.u) * 2.4); REC.fly.inner.scale.multiplyScalar(lerp(1.3, .5, f.u)); };
+  SYM.place = t => { const f = SYM.at(t); SYM.grp.position.copy(f.p); faceCam(SYM, 1 - f.u); if (f.u > 0) SYM.grp.quaternion.slerp(PHONE.grp.quaternion, f.u); SYM.grp.rotateZ(Math.sin(t * 3) * .2 * (1 - f.u)); SYM.inner.scale.multiplyScalar(f.s); };
   NOTE.place = t => { NOTE.grp.position.copy(AV.dad.grp.position).add(V(0, 230, 40)); yFace(NOTE); };
   FLYC.forEach(o => {
     if (o.send) o.place = t => { const u = eio((t - o.send.t) / .7); o.grp.position.copy(sendAt(o.send, u)); faceCam(o, .6); o.grp.rotateZ(u * 4); };
@@ -251,44 +267,35 @@ function defineJobs() {
   job({ t: T1.btn, role: 'all', n: 6, el: PH_L.btn });
   job({ t: SEND, role: 'dau', n: 30, kind: 'click', el: PH_L.btn, u: 176, v: 29, ripple: .9, lead: .4 });
   bigRipple(SEND, PH_L.btn, 176, 29, 4, 260);
-  job({ t: PLANE1 + .08, role: 'dad', n: 14, kind: 'click', el: AV.dad, u: 66, v: 66, ripple: .8 });
-  bigRipple(PLANE1, AV.dad, 66, 66, 3, 200);
-  SENDS.forEach(s => { job({ t: s.t, role: s.a, n: 10, kind: 'click', el: AV[s.a], u: 66, v: 66, ripple: .8 }); bigRipple(s.t + .7, AV[s.b], 66, 66, 2, 160); });
-  // C
-  job({ t: SPIN0 + .05, role: 'dad', n: 12, kind: 'click', el: PHONE, u: P.w - 20, v: 300, ripple: .6, lead: .25 });
-  job({ t: T2R.head, role: 'dad', n: 8, el: REC.head });
+  // 02 받는다: 차가 서고 → 아빠가 탐 → 차 안 디스플레이
+  job({ t: CAR_IN, role: 'all', n: 1, kind: 'drag', el: CARBOX, lead: .35, box: false });
+  job({ t: CAR_IN, role: 'all', n: 26, el: CARBOX, box: false, ripple: .3 });
+  bigRipple(CAR_IN, FLOOR, CAR_POS.x, CAR_POS.z, 3, 1200);
+  job({ t: PLANE1, role: 'dau', n: 10, kind: 'click', el: CARBOX, u: 85, v: 42, ripple: .8, box: false });
+  job({ t: DAD_IN0, role: 'dad', n: 16, kind: 'click', el: AV.dad, u: 66, v: 66, ripple: .9, lead: .3 });
+  job({ t: BOARD - .3, role: 'all', n: 14, el: CDS.base, box: false, ripple: .3 });
+  bigRipple(BOARD + .35, CDS.board1, 800, 150, 3, 260);
+  job({ t: PLAY0, role: 'dad', n: 8, el: CDS.now });
+  job({ t: GIFT_IN, role: 'dau', n: 10, el: CDS.gift });
+  job({ t: SAVE, role: 'dad', n: 30, kind: 'click', el: CDS.save, u: 48, v: 48, ripple: .9, lead: .4 });
+  bigRipple(SAVE, CDS.save, 48, 48, 4, 260);
+  // 쌓인다: 딸의 폰 '나와 아빠'
+  job({ t: SPIN0 + .05, role: 'dau', n: 12, kind: 'click', el: PHONE, u: P.w - 20, v: 300, ripple: .6, lead: .25 });
+  job({ t: T2R.head, role: 'dau', n: 8, el: REC.head });
   REC.rows.forEach((o, k) => job({ t: o.ta, role: k % 2 ? 'dau' : 'dad', n: 5, el: o }));
-  job({ t: RF0, role: 'dad', n: 14, kind: 'click', el: AV.dad, u: 66, v: 66, ripple: .9, lead: .3 });
-  job({ t: REC_T, role: 'all', n: 24, kind: 'click', el: REC.new, u: 176, v: 32, ripple: .8, lead: .3 });
-  bigRipple(REC_T, REC.new, 176, 32, 4, 300);
+  job({ t: REC_T, role: 'all', n: 24, kind: 'click', el: REC.head, u: 55, v: 120, ripple: .8, lead: .3 });
+  bigRipple(REC_T, REC.head, 55, 120, 4, 300);
   job({ t: REC_T + .1, role: 'dau', n: 6, el: REC.new });
-  // D
-  job({ t: T3.disp, role: 'all', n: 1, kind: 'drag', el: DISPEL, lead: .3 });
-  job({ t: T3.disp, role: 'all', n: 26, el: DISPEL, box: false, ripple: .3 });
-  bigRipple(T3.disp, DISPEL, DISP.w / 2, DISP.h / 2, 3, 900);
-  job({ t: T3.title, role: 'mom', n: 5, el: DSEL.title });
-  job({ t: T3.title + .04, role: 'son', n: 5, el: DSEL.count });
-  job({ t: T3.car, role: 'dad', n: 6, el: DSEL.car });
-  job({ t: T3.sph + .05, role: 'all', n: 8, el: SPH });
-  job({ t: T3.btn, role: 'all', n: 5, el: DSEL.btn });
-  job({ t: T3.rows, role: 'all', n: 5, el: DSEL.plh });
-  ROWEL.forEach((o, i) => job({ t: T3.rows + i * .04, role: PL[i].o, n: 5, el: o }));
-  RK.forEach(k => {
-    const u = SEATS[k][0] * CAR.s, v = SEATS[k][1] * CAR.s;
-    job({ t: SEAT_T[k], role: k, n: 26, kind: 'click', el: DSEL.car, u, v, ripple: .8, lead: .35 });
-    bigRipple(SEAT_T[k], DSEL.car, u, v, 2, 150);
-  });
-  job({ t: MIX_T, role: 'all', n: 60, kind: 'click', el: DSEL.btn, u: 180, v: 36, ripple: .8, lead: .35 });
-  bigRipple(MIX_T, DSEL.btn, 180, 36, 4, 420);
-  job({ t: GIFT_T, role: 'dau', n: 12, el: GIFT });
-  job({ t: KEEP_T, role: 'dad', n: 24, kind: 'click', el: GIFT, u: 420, v: 146, ripple: .9, lead: .3 });
-  bigRipple(KEEP_T, GIFT, 420, 146, 3, 220);
+  // 03 함께 듣는다: 차 안, 가족이 차례로 탐 → 플레이리스트 조합
+  ['mom', 'dau', 'son'].forEach(k => { job({ t: SEAT_T[k] - .7, role: k, n: 10, kind: 'click', el: AV[k], u: 66, v: 66, ripple: .8, lead: .25 }); bigRipple(SEAT_T[k], CDS.board2, 800 - 170 + RK.indexOf(k) * 92, 290, 2, 90); });
+  job({ t: FAM1, role: 'all', n: 6, el: CDS.mix });
+  job({ t: MIX_T, role: 'all', n: 60, kind: 'click', el: CDS.mix, u: 150, v: 33, ripple: .8, lead: .35 });
+  bigRipple(MIX_T, CDS.mix, 150, 33, 4, 420);
   // E
-  job({ t: S4 + .25, role: 'all', n: 1, kind: 'drag', el: MAPEL, lead: .3 });
-  job({ t: S4 + .25, role: 'all', n: 20, el: MAPEL, box: false, ripple: .3 });
-  bigRipple(S4 + .25, MAPEL, DISP.w / 2, DISP.h / 2, 3, 800);
-  job({ t: M0, role: 'all', n: 24, kind: 'click', el: DSEL.car, u: 220, v: 221, ripple: .9, lead: .35 });
-  bigRipple(M0, DSEL.car, 220, 221, 4, 300);
+  job({ t: MAP0, role: 'all', n: 1, kind: 'drag', el: MAPEL, lead: .3 });
+  job({ t: MAP0, role: 'all', n: 20, el: MAPEL, box: false, ripple: .3 });
+  bigRipple(MAP0, MAPEL, DISP.w / 2, DISP.h / 2, 3, 800);
+  job({ t: M0, role: 'all', n: 24, kind: 'click', el: CARBOX, u: 85, v: 42, ripple: .9, lead: .35, box: false });
   job({ t: CAR0, role: 'all', n: 8, kind: 'click', el: MAPEL, u: ROUTE[0].x - DISP.x, v: ROUTE[0].y - DISP.y, ripple: .8 });
   PINS.forEach((p, i) => {
     job({ t: p.drop, role: p.role, n: 10, kind: 'click', el: MAPEL, u: p.x, v: p.y, ripple: .8 });
@@ -376,7 +383,7 @@ function cursorTarget(c, t) {
     const p = caretXY(t), s = scr(PH_L.msg.wp(p.x - (P.x + 24), 28, 2));
     return { x: s.x + Math.cos(c.p1 + t * 3) * 40 * c.r0 + 10, y: s.y + Math.sin(c.p2 + t * 3) * 30 * c.r0 + 16, k: 160 };
   }
-  if (c === CARRIERS[0] && t >= RF0 && t <= REC_T) { const s = scr(REC.flyAt(t).p); return { x: s.x, y: s.y, k: 500 }; }
+  if (c === CARRIERS[0] && t >= RF0 && t <= REC_T) { const s = scr(SYM.at(t).p); return { x: s.x, y: s.y, k: 500 }; }
   const p = idleTarget(c, t);
   return { x: p.x, y: p.y, k: c.k * (t > S5 && t < BURST ? 2.4 : 1) };
 }
@@ -483,7 +490,7 @@ function drawCursors(t) {
     let alpha = cursorAlpha(c, t);
     if (t > S5) {
       const d = Math.hypot(c.x - sc0.x, c.y - sc0.y);
-      alpha = t < S5 + .3 ? clamp((t - S5) / .3) : t < BURST ? clamp((d - 40) / 140) : clamp((t - BURST) / .15) * clamp((d - 120) / 200) * clamp((29.6 - t) / .5);
+      alpha = t < S5 + .3 ? clamp((t - S5) / .3) : t < BURST ? clamp((d - 40) / 140) : clamp((t - BURST) / .15) * clamp((d - 120) / 200) * clamp((DUR - .4 - t) / .5);
     }
     if (alpha <= 0) continue;
     let sc = 1.35;
@@ -512,7 +519,7 @@ function frameType(t) {
   const [, num, en] = sceneAt(t);
   text('FIG.', 44, 52, 40, 600, INK); text(num, 124, 84, 40, 600, INK); mono(en, 182, 86, 14, INK);
   mono('ECHO NOD — FAMILY SOUND ARCHIVE', W - 44, 40, 13, INK, 'right');
-  mono(`128 BPM   ${('0' + Math.floor(t)).slice(-2)}:${('0' + Math.floor((t % 1) * 100)).slice(-2)}   FRAME ${String(Math.round(t * 30)).padStart(4, '0')}/0900`, W - 44, 60, 13, INK, 'right');
+  mono(`128 BPM   ${('0' + Math.floor(t)).slice(-2)}:${('0' + Math.floor((t % 1) * 100)).slice(-2)}   FRAME ${String(Math.round(t * 30)).padStart(4, '0')}/1200`, W - 44, 60, 13, INK, 'right');
   const p = CAMINFO.p || V();
   mono(`CAM  X ${p.x.toFixed(0).padStart(5)}  Y ${p.y.toFixed(0).padStart(5)}  Z ${p.z.toFixed(0).padStart(5)}   FOV ${CAMINFO.fov.toFixed(1)}°   ROLL ${CAMINFO.roll.toFixed(1)}°`, W - 44, 80, 13, SUB, 'right');
   let x = 44;
@@ -545,17 +552,19 @@ function heroes() {
   HEROES = [
     { H: (PREV[0].t + T1.sel) / 2, pre: (T1.sel - PREV[0].t) / 2 + .2, post: (T1.sel - PREV[0].t) / 2 + .22, set: new Set(GRID.map((g, i) => PH_L['g' + i])), br: t => t < PREV[1].t ? [PH_L['g' + PREV[0].i], PREV[0].t - .2] : t < T1.sel ? [PH_L.g0, PREV[1].t] : [PH_L.g0, T1.sel] },
     { H: (T1.type0 + T1.type1) / 2, pre: (T1.type1 - T1.type0) / 2 + .3, post: (T1.type1 - T1.type0) / 2 + .05, set: new Set([PH_L.msg, AV.dau]), br: t => [PH_L.msg, T1.type0 - .3] },
-    { H: SEND, pre: .5, post: 1.75, a: .72, w: .42, set: new Set([PH_L.btn, PLANE, AV.dad, AV.dau]), br: t => t < SEND + .15 ? [PH_L.btn, SEND - .5] : t < PLANE1 - .05 ? [PLANE, SEND + .15] : [AV.dad, PLANE1 - .05] },
-    { H: HEART[0], pre: .6, post: 1.0, a: .7, w: .4, set: new Set([REC.new, REC.head, REC.fly, AV.dad, AV.dau]), br: t => t < REC_T + .05 ? [REC.fly, RF0] : [REC.new, REC_T + .05] },
-    { H: MIX_T, pre: .6, post: 1.4, a: .72, w: .45, set: new Set([DSEL.btn, DSEL.plh, SPH, ...ROWEL]), br: t => t < MIX_T + .45 ? [DSEL.btn, MIX_T - .6] : [DSEL.plh, MIX_T + .45] },
-    { H: PINS[0].hit, pre: .6, post: 1.3, a: .7, w: .42, set: new Set([PINEL[0], RPL[0], CARBOX, ...RK.map(k => AV[k])]), br: t => t < PINS[0].hit + .15 ? [PINEL[0], PINS[0].hit - .6] : [RPL[0], PINS[0].hit + .15] },
+    { H: SEND, pre: .5, post: PLANE1 - SEND + .1, a: .72, w: .42, set: new Set([PH_L.btn, PLANE, CARBOX]), br: t => t < SEND + .15 ? [PH_L.btn, SEND - .5] : [PLANE, SEND + .15] },
+    { H: REACT + .3, pre: .55, post: .9, set: new Set([AV.dad, CDS.gift, CDS.save, CDS.now]), br: t => [AV.dad, REACT - .25] },
+    { H: SAVE, pre: .45, post: 1.1, a: .72, w: .42, set: new Set([CDS.save, CDS.gift, AV.dad, SYM]), br: t => t < SAVE + .45 ? [CDS.save, SAVE - .45] : [SYM, SAVE + .45] },
+    { H: REC_T, pre: .6, post: 1.0, a: .7, w: .4, set: new Set([REC.new, REC.head, SYM, AV.dau]), br: t => t < REC_T + .05 ? [SYM, REC_T - .6] : [REC.new, REC_T + .05] },
+    { H: MIX_T, pre: .6, post: 1.3, a: .72, w: .45, set: new Set([CDS.mix, CDS.now]), br: t => t < MIX_T + .45 ? [CDS.mix, MIX_T - .6] : [CDS.now, MIX_T + .45] },
+    { H: PINS[1].hit, pre: .6, post: 1.3, a: .7, w: .42, set: new Set([PINEL[1], RPL[1], CARBOX, ...RK.map(k => AV[k])]), br: t => t < PINS[1].hit + .15 ? [PINEL[1], PINS[1].hit - .6] : [RPL[1], PINS[1].hit + .15] },
   ];
   return HEROES;
 }
 // 실제 시간 → 이야기 시간 (결정적 순간 H에서 속도 1-a, 앞뒤로 조금 빨라져 정확히 따라잡음)
 const HERO_T = [];
 function tw(t) {
-  if (!HERO_T.length) [SEND, HEART[0], MIX_T, PINS[0].hit].forEach((H, i) => HERO_T.push({ H, a: [.72, .7, .72, .7][i], w: [.42, .4, .45, .42][i] }));
+  if (!HERO_T.length) [SEND, SAVE, REC_T, MIX_T, PINS[1].hit].forEach((H, i) => HERO_T.push({ H, a: [.72, .72, .7, .72, .7][i], w: [.42, .42, .4, .45, .42][i] }));
   let o = t; for (const h of HERO_T) { const x = (t - h.H) / h.w; o -= h.a * (t - h.H) * Math.exp(-x * x); } return o;
 }
 function focusAt(t) {
@@ -589,10 +598,12 @@ function heroFx(t) {
 //  프레임
 // =====================================================================
 // 아빠가 노래를 받은 순간: 프사 둘레로 소리 막대가 춤추고, 음표와 하트가 피어오름
-function dadJoy(t) {
-  const e = t - PLANE1; if (e < 0 || e > 1.6 || !AV.dad.grp.visible) return;
-  const c = scr(AV.dad.grp.position), rt = V(1, 0, 0).applyQuaternion(camera.quaternion);
-  const q = scr(AV.dad.grp.position.clone().add(rt.multiplyScalar(AV.dad.R * AV.dad.inner.scale.x))); if (!c.ok) return;
+function dadJoy(t) { joy(AV.dad, t - REACT); joy(AV.dau, t - REC_T - .3); }
+function joy(av, e) {
+  const t = e;
+  if (e < 0 || e > 1.6 || !av.grp.visible) return;
+  const c = scr(av.grp.position), rt = V(1, 0, 0).applyQuaternion(camera.quaternion);
+  const q = scr(av.grp.position.clone().add(rt.multiplyScalar(av.R * av.inner.scale.x))); if (!c.ok) return;
   const r = Math.hypot(q.x - c.x, q.y - c.y), env = clamp(e / .08) * clamp((1.6 - e) / .5);
   ctx.save(); ctx.globalAlpha = env; ctx.strokeStyle = INK; ctx.fillStyle = INK; ctx.lineCap = 'round';
   // 둘레 이퀄라이저
@@ -636,6 +647,7 @@ async function init() {
 const _paint = paint;
 window.renderFrame = f => draw(f);
 window.ready = init();
+window.__ = () => ({ CARBOX, AV, CDS, SYM, camera, REC, PHONE, PINS });
 
 let playing = false, startAt = 0, audio = null;
 document.getElementById('play').onclick = () => {

@@ -1,6 +1,6 @@
 // 사용법:
 //   node render.js shots 1.0 5.2 ...   → 지정 시각 스냅샷(PNG)을 shots/ 에 저장
-//   node render.js video out.mp4       → 30초 전체를 MP4(음악 포함)로 렌더
+//   node render.js video out.mp4       → 40초 전체를 MP4(음악 포함)로 렌더
 const { chromium } = require('playwright');
 const http = require('http');
 const fs = require('fs');
@@ -40,11 +40,11 @@ function serve() {
       fs.writeFileSync(path.join(ROOT, 'shots', `t${s.padStart(5, '0')}.png`), await grab(f));
     }
   } else {
-    const out = args[0] || 'echonod_30s.mp4';
+    const out = args[0] || 'echonod_40s.mp4';
     const ff = spawn('ffmpeg', ['-y', '-v', 'error', '-f', 'image2pipe', '-framerate', '30', '-i', '-',
       '-i', path.join(ROOT, 'music.wav'), '-c:v', 'libx264', '-preset', 'medium', '-crf', '17', '-pix_fmt', 'yuv420p',
       '-c:a', 'aac', '-b:a', '192k', '-shortest', '-movflags', '+faststart', out], { stdio: ['pipe', 'inherit', 'inherit'] });
-    for (let f = 0; f < 900; f++) {
+    for (let f = 0; f < 1200; f++) {
       const buf = await grab(f, 0.94);
       if (!ff.stdin.write(buf)) await new Promise(r => ff.stdin.once('drain', r));
       if (f % 90 === 0) console.log('frame', f);

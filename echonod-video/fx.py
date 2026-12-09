@@ -3,7 +3,7 @@ music_base.wav → music.wav"""
 import numpy as np, scipy.io.wavfile as w
 from scipy.signal import butter, lfilter
 sr, d = w.read('music_base.wav'); x = d.astype(np.float64) / 32768
-HITS = [3.75, 7.5, 11.25, 16.640625, 23.275]
+HITS = [3.75, 7.5, 15.0, 18.75, 26.25, 32.575]  # 다이브·건넴·담음·기록+1·조합·출근길 핀
 rng = np.random.default_rng(7)
 fx = np.zeros_like(x)
 duck = np.ones(len(x))
@@ -39,7 +39,7 @@ for k, tt in enumerate(TAPS):
     c += np.sin(2 * np.pi * 1900 * t) * np.exp(-t * 90) * .06
     j = int(tt * sr); fx[j:j + m] += c[:, None] * (1 if k % 2 else .8)
 # 종이비행기: 좌→우로 지나가는 긴 바람 소리
-a, b = int(7.55 * sr), int(8.75 * sr); n = b - a
+a, b = int(7.55 * sr), int(9.0 * sr); n = b - a
 nz = rng.standard_normal(n); seg = np.zeros(n)
 for k in range(8):
     p, q = k * n // 8, (k + 1) * n // 8
@@ -49,8 +49,8 @@ env = np.sin(np.pi * np.linspace(0, 1, n)) ** 1.5 * .3
 pan = np.linspace(0, 1, n)
 fx[a:b, 0] += seg * env * np.cos(pan * np.pi / 2) * 1.3
 fx[a:b, 1] += seg * env * np.sin(pan * np.pi / 2) * 1.3
-# 아빠가 받는 순간: 맑은 차임 두 번 (도-솔, 미-도)
-for t0, fs in [(8.75, (1046.5, 1568.0)), (8.9, (1318.5, 2093.0))]:
+# 차 디스플레이에 노래가 도착(12.55) + 아빠가 반응(13.125): 맑은 차임
+for t0, fs in [(12.55, (784.0, 1174.7)), (13.125, (1046.5, 1568.0)), (13.275, (1318.5, 2093.0))]:
     m = int(1.4 * sr); t = np.arange(m) / sr
     ch = sum(np.sin(2 * np.pi * f * t) * a for f, a in zip(fs, (.22, .12))) * np.exp(-t * 3.2) * (1 - np.exp(-t * 400))
     j = int(t0 * sr); L = min(m, len(x) - j); fx[j:j + L, 0] += ch[:L]; fx[j:j + L, 1] += ch[:L]

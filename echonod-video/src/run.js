@@ -26,39 +26,40 @@ function buildCam() {
     { t: 3.1, p: add(O, mul(n, 1900), mul(xa, -900), V(0, 320, 0)), l: add(O, mul(xa, -250), V(0, 40, 0)), fov: 42 },
     { t: 3.8, p: add(O, mul(n, 1150), mul(xa, -120), V(0, 40, 0)), l: O, fov: 38 },
     // 01 건넨다: 곡 고르기(멈춤) → 한 마디(멈춤) → 건네기
-    { t: 4.45, p: add(Lst, mul(n, 960), mul(xa, 60), V(0, 100, 0)), l: Lst, fov: 31 },
+    { t: 4.45, hold: true, p: add(Lst, mul(n, 960), mul(xa, 60), V(0, 100, 0)), l: Lst, fov: 31 },
     { t: 5.25, p: add(Lst, mul(n, 930), mul(xa, 30), V(0, 90, 0)), l: Lst.clone().lerp(Q, .08), fov: 31 },
-    { t: 5.95, p: add(Q, mul(n, 980), mul(xa, 130), V(0, 100, 0)), l: Q, fov: 28 },
+    { t: 5.95, hold: true, p: add(Q, mul(n, 980), mul(xa, 130), V(0, 100, 0)), l: Q, fov: 28 },
     { t: 6.95, p: add(Q, mul(n, 900), mul(xa, 100), V(0, 85, 0)), l: Q, fov: 27 },
     { t: 7.35, p: add(B, mul(n, 1000), mul(xa, -380), V(0, -120, 0)), l: B.clone().add(V(0, 120, 0)), fov: 30, roll: 3 },
     { t: 8.05, p: t => planeAt(t).add(V(-520, 160, 760)), l: t => planeAt(t + .12), fov: 46, roll: -4 },
     // 02 받는다: 차를 보여주고 → 안으로
     { t: 9.1, p: C(250, 120, -175), l: C(10, 45, 0), fov: 40 },
     { t: 10.7, p: C(-105, 160, -30), l: C(10, 50, 0), fov: 44 },
-    { t: 11.5, p: C(-36, 60, 5), l: C(21, 50, 0), fov: 44 },
-    { t: 12.75, p: C(-31, 59.5, 5), l: C(21, 50, 0), fov: 43 },          // 탑승 · 선물 카드 (멈춤)
-    { t: 13.35, p: C(-34, 62, 10), l: C(10, 51, -4), fov: 48 },
-    { t: 14.25, p: C(-32, 61.5, 9), l: C(10, 51, -3.5), fov: 47 },      // 아빠 반응 (멈춤)
-    { t: 14.85, p: C(-10, 59, 4), l: C(21, 50, 6), fov: 35 },
+    { t: 11.5, hold: true, p: C(-30, 59.5, 2), l: C(21, 50, -1), fov: 45 },
+    { t: 12.75, p: C(-26, 59.3, 2.5), l: C(21, 50, -1), fov: 44 },          // 탑승 · 선물 카드 (멈춤)
+    { t: 13.35, hold: true, p: C(13, 59, 7), l: C(-4, 54, -14), fov: 50 },
+    { t: 14.25, p: C(12.5, 58.6, 6.4), l: C(-4, 54, -14), fov: 49 },      // 아빠 반응 (멈춤)
+    { t: 14.85, hold: true, p: C(-10, 59, 4), l: C(21, 50, 6), fov: 35 },
     { t: 15.45, p: C(-9, 58.5, 3.5), l: C(21, 50, 6.5), fov: 34 },     // ⊚ 담기 (멈춤)
     { t: 16.2, p: C(-230, 210, 260), l: C(-10, 115, 0), fov: 46 },
     // 쌓인다 · 딸의 폰
     { t: 17.1, p: add(P2(200, 430, 0), mul(n2, 2600), mul(x2, -900), V(0, 700, 0)), l: P2(200, 430, 0).lerp(C(0, 100, 0), .35), fov: 42 },
-    { t: 18.1, p: add(P2(200, 330, 100), mul(n2, 1000), mul(x2, -100), V(0, 40, 0)), l: P2(200, 320, 120), fov: 32 },
+    { t: 18.1, hold: true, p: add(P2(200, 330, 100), mul(n2, 1000), mul(x2, -100), V(0, 40, 0)), l: P2(200, 320, 120), fov: 32 },
     { t: 19.5, p: add(P2(200, 330, 100), mul(n2, 940), mul(x2, -70), V(0, 35, 0)), l: P2(200, 320, 120), fov: 31 },   // 8→9 (멈춤)
     // 03 함께 듣는다 · 차 안
     { t: 21.0, p: C(-170, 150, 95), l: C(0, 50, 0), fov: 44 },
-    { t: 22.4, p: C(-50, 92, 0), l: C(10, 48, 0), fov: 52 },
-    { t: 24.3, p: C(-46, 88, -3), l: C(10, 48.5, 0), fov: 50 },        // 차례로 탐 (멈춤)
-    { t: 25.3, p: C(-20, 64, -4), l: C(21, 50, 7), fov: 40 },
-    { t: 26.9, p: C(-15, 61, 0), l: C(21, 50, 9), fov: 37 },           // 조합 (멈춤)
+    { t: 22.4, hold: true, p: C(19, 62, 0), l: C(-25, 50, 0), fov: 56 },
+    { t: 24.3, p: C(18.4, 61.4, 0), l: C(-25, 50, 0), fov: 55 },        // 차례로 탐 (멈춤)
+    { t: 25.3, hold: true, p: C(-10, 58, 0), l: C(21, 50, 7), fov: 42 },
+    { t: 26.9, p: C(-8, 57.5, 1), l: C(21, 50, 9), fov: 39 },           // 조합 (멈춤)
     // 04 추억한다: 차가 달려 폰 속으로 → 남긴 자리
     { t: 28.3, p: add(MID, mul(SIDE, 4300), V(0, 1300, 0)), l: MID.clone().add(V(0, 300, 0)), fov: 42 },
     { t: 29.45, p: add(PS, mul(n2, 2300), mul(x2, 700), V(0, 380, 0)), l: PS.clone().lerp(CAR_POS, .2), fov: 42 },
-    { t: 30.35, p: add(P2(200, 360, 0), mul(n2, 1300), mul(x2, 80), V(0, 60, 0)), l: P2(200, 360, 60), fov: 34 },
+    { t: 30.35, hold: true, p: add(P2(200, 360, 0), mul(n2, 1300), mul(x2, 80), V(0, 60, 0)), l: P2(200, 360, 60), fov: 34 },
     { t: 33.0, p: add(P2(200, 360, 0), mul(n2, 1200), mul(x2, 40), V(0, 45, 0)), l: P2(200, 360, 60), fov: 33 },  // 남긴 자리 (멈춤)
     // 마무리: 폰에서 피어난 구가 하늘로
-    { t: S5 + 1.0, p: V(1800, 2000, 4300), l: V(2100, 1500, 500), fov: 42 },
+    { t: S5 - .2, p: add(P2(200, 400, 0), mul(n2, 1900), mul(x2, 120), V(0, 260, 0)), l: P2(200, 400, 120), fov: 36 },
+    { t: S5 + 1.2, p: V(1800, 2000, 4300), l: V(2100, 1500, 500), fov: 42 },
     { t: S5 + 2.1, p: add(F_SPH, V(0, -120, 2300)), l: add(F_SPH, V(0, -260, 0)), fov: 36 },
     { t: DUR + .5, p: add(F_SPH, V(0, -140, 2050)), l: add(F_SPH, V(0, -260, 0)), fov: 36 },
   ];
@@ -69,7 +70,9 @@ function bgSpline(k, t, get) {
   const i0 = Math.max(0, i - 1), i3 = Math.min(n - 1, i + 2);
   const t1 = k[i].t, t2 = k[i + 1].t, t0 = i0 === i ? t1 - (t2 - t1) : k[i0].t, t3 = i3 === i + 1 ? t2 + (t2 - t1) : k[i3].t;
   const P1 = get(k[i], t), P2 = get(k[i + 1], t);
-  const P0 = i0 === i ? P1.clone().multiplyScalar(2).sub(P2) : get(k[i0], t), P3 = i3 === i + 1 ? P2.clone().multiplyScalar(2).sub(P1) : get(k[i3], t);
+  // 멈춤 구간(hold): 두 키 사이를 부드럽게만 → 들어올 때 넘쳐 지나가지 않음
+  if (k[i].hold) { const u = clamp((t - t1) / (t2 - t1)), e = u * u * (3 - 2 * u); return P1.clone().lerp(P2, e); }
+  const P0 = i0 === i ? P1.clone().multiplyScalar(2).sub(P2) : get(k[i0], t), P3 = (i3 === i + 1 || k[i + 1].hold) ? P2.clone().multiplyScalar(2).sub(P1) : get(k[i3], t);
   t = clamp(t, t1, t2);
   const L = (a, b, ta, tb) => a.clone().multiplyScalar((tb - t) / (tb - ta)).add(b.clone().multiplyScalar((t - ta) / (tb - ta)));
   const A1 = L(P0, P1, t0, t1), A2 = L(P1, P2, t1, t2), A3 = L(P2, P3, t2, t3);
@@ -548,10 +551,10 @@ function heroes() {
     { H: (PREV[0].t + T1.sel) / 2, pre: (T1.sel - PREV[0].t) / 2 + .2, post: (T1.sel - PREV[0].t) / 2 + .22, set: new Set(GRID.map((g, i) => PH_L['g' + i])), br: t => t < PREV[1].t ? [PH_L['g' + PREV[0].i], PREV[0].t - .2] : t < T1.sel ? [PH_L.g0, PREV[1].t] : [PH_L.g0, T1.sel] },
     { H: (T1.type0 + T1.type1) / 2, pre: (T1.type1 - T1.type0) / 2 + .3, post: (T1.type1 - T1.type0) / 2 + .05, set: new Set([PH_L.msg, AV.dau]), br: t => [PH_L.msg, T1.type0 - .3] },
     { H: SEND, pre: .5, post: PLANE1 - SEND + .1, a: .72, w: .42, set: new Set([PH_L.btn, PLANE, CARBOX]), br: t => t < SEND + .15 ? [PH_L.btn, SEND - .5] : [PLANE, SEND + .15] },
-    { H: REACT + .3, pre: .55, post: .9, set: new Set([AV.dad, CDS.gift, CDS.save, CDS.now]), br: t => [AV.dad, REACT - .25] },
-    { H: SAVE, pre: .45, post: 1.1, a: .72, w: .42, set: new Set([CDS.save, CDS.gift, AV.dad, SYM]), br: t => t < SAVE + .45 ? [CDS.save, SAVE - .45] : [SYM, SAVE + .45] },
+    { H: REACT + .3, pre: .55, post: .9, set: new Set([CARBOX, CDS.gift, CDS.save, CDS.now]), br: t => [CARBOX.dadBox, REACT - .25] },
+    { H: SAVE, pre: .45, post: 1.1, a: .72, w: .42, set: new Set([CDS.save, CDS.gift, CARBOX, SYM]), br: t => t < SAVE + .45 ? [CDS.save, SAVE - .45] : [SYM, SAVE + .45] },
     { H: REC_T, pre: .6, post: 1.0, a: .7, w: .4, set: new Set([REC.new, REC.head, SYM, AV.dau]), br: t => t < REC_T + .05 ? [SYM, REC_T - .6] : [REC.new, REC_T + .05] },
-    { H: MIX_T, pre: .6, post: 1.3, a: .72, w: .45, set: new Set([CDS.mix, CDS.now]), br: t => t < MIX_T + .45 ? [CDS.mix, MIX_T - .6] : [CDS.now, MIX_T + .45] },
+    { H: MIX_T, pre: .6, post: 1.3, a: .72, w: .45, set: new Set([CDS.mix, CDS.now, CARBOX]), br: t => t < MIX_T + .45 ? [CDS.mix, MIX_T - .6] : [CDS.now, MIX_T + .45] },
     { H: PIN_T, pre: .6, post: 1.4, a: .7, w: .42, set: new Set([REC.head, REC.places[0]]), br: t => t < PIN_T + .05 ? [REC.head, PIN_T - .6] : [REC.places[0], PIN_T + .05] },
   ];
   return HEROES;
@@ -593,12 +596,15 @@ function heroFx(t) {
 //  프레임
 // =====================================================================
 // 아빠가 노래를 받은 순간: 프사 둘레로 소리 막대가 춤추고, 음표와 하트가 피어오름
-function dadJoy(t) { joy(AV.dad, t - REACT); joy(AV.dau, t - REC_T - .3); }
-function joy(av, e) {
+function dadJoy(t) {
+  joy(CARBOX.dadHead(), 4.6 * CAR_S, t - REACT, true);
+  joy(AV.dau.grp.position, AV.dau.R * AV.dau.inner.scale.x, t - REC_T - .3, AV.dau.grp.visible);
+}
+function joy(pos, R, e, vis) {
   const t = e;
-  if (e < 0 || e > 1.6 || !av.grp.visible) return;
-  const c = scr(av.grp.position), rt = V(1, 0, 0).applyQuaternion(camera.quaternion);
-  const q = scr(av.grp.position.clone().add(rt.multiplyScalar(av.R * av.inner.scale.x))); if (!c.ok) return;
+  if (e < 0 || e > 1.6 || !vis) return;
+  const c = scr(pos), rt = V(1, 0, 0).applyQuaternion(camera.quaternion);
+  const q = scr(pos.clone().add(rt.multiplyScalar(R))); if (!c.ok) return;
   const r = Math.hypot(q.x - c.x, q.y - c.y), env = clamp(e / .08) * clamp((1.6 - e) / .5);
   ctx.save(); ctx.globalAlpha = env; ctx.strokeStyle = INK; ctx.fillStyle = INK; ctx.lineCap = 'round';
   // 둘레 이퀄라이저

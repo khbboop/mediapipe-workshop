@@ -117,7 +117,7 @@ const CAR0 = S4 + .3, CAR1 = S4 + 4.6;
 // 평면 차 → 3D 차 변신: M0 들어올림 시작, MX 입체가 다 솟음, M1 지도 출발점 착지
 const M0 = S4 - 1.4, MX = M0 + .55, M1 = CAR0 - .05;
 // 04 추억한다: 가족을 태운 차가 달려 딸의 폰 속으로 → '남긴 자리'에 새 자리
-const DRIVE0 = T_EXIT1 + .15, INPH = S4, PIN_T = S4 + 2 * BEAT;
+const DRIVE0 = T_EXIT1 + .15, INPH = S4, PIN_T = S4 + 2 * BEAT, SPH_E0 = S5 - 1.3, REC_OFF = SPH_E0 - .1;
 const carK = t => { const u = ss((t - DRIVE0) / (INPH - DRIVE0)); return lerp(1, .11, Math.pow(u, .6)) * (1 - ss((t - (INPH - .22)) / .22)); };
 const PLACES = [{ p: '아빠의 출근길', s: 'seonmul', w: '오늘' }, { p: '작년 추석 귀성길', s: 'gohyang', w: '9월' }, { p: '수능 끝난 날', s: 'neon', w: '11월' }, { p: '한강 드라이브', s: 'geudae', w: '7월' }, { p: '할머니 댁 가는 길', s: 'homesick', w: '5월' }];
 const SC_D = 382 / (178 * 1.15);            // 디스플레이 속 차 크기 ÷ 3D 차 크기
@@ -329,7 +329,7 @@ function build() {
     o.place = t => atUI(o, o.cu, o.cv0 + (dv ? dv(t) : 0), o.th + 1 + base * expl2(t) + bob(t, seed, 7) * expl2(t));
     return o;
   };
-  REC.head = rch({ x: P.x + 24, y: P.y + 120, w: 352, h: 160 }, 40, 1, { ta: T2R.head, th: 8, clear: true, edge: false,
+  REC.head = rch({ x: P.x + 24, y: P.y + 120, w: 352, h: 160 }, 40, 1, { ta: T2R.head, tb: REC_OFF + .25, outD: .3, th: 8, clear: true, edge: false,
     draw: t => {
       const x = P.x + 24, y = P.y + 120;
       // 가족 고르기: 아빠가 골라져 있음
@@ -383,7 +383,7 @@ function build() {
   };
   REC.places = PLACES.map((d, k) => {
     const y = DROW.y0 + k * DROW.gap;
-    const o = rch({ x: DROW.x, y, w: 352, h: DROW.h }, 70 + k * 22, 3 + k, { ta: PIN_T + .08 + k * .06, inD: .22, th: k ? 10 : 14, draw: () => placeRow(d, DROW.x, y, k === 0) });
+    const o = rch({ x: DROW.x, y, w: 352, h: DROW.h }, 70 + k * 22, 3 + k, { ta: PIN_T + .08 + k * .06, tb: REC_OFF + (4 - k) * .05, outD: .25, inD: .22, th: k ? 10 : 14, draw: () => placeRow(d, DROW.x, y, k === 0) });
     if (!k) { const pl = o.place; o.place = t => { pl(t); o.grp.position.z += 140 * Math.exp(-Math.max(0, t - PIN_T) * 3.2); }; }
     return o;
   });
@@ -413,6 +413,58 @@ function build() {
       part(new THREE.BoxGeometry(11, 2.4, 12), '#D4D5D0', x + 4, 41, z);                 // 방석
       part(new THREE.BoxGeometry(2.4, 7, 12), '#CACBC6', x - 2, 45, z, 0, 0, .14);        // 등받이 (낮게)
     });
+    // 탑승자: 프사가 아니라 실제 사람 (좌석에 앉아 박자에 맞춰 고개를 끄덕임)
+    {
+      const SKIN = '#ECE9E2', HAIR = '#2B2B29';
+      const CLOTH = { dad: '#3F403D', mom: '#A9AAA5', dau: '#D9D9D4', son: '#6F706B' };
+      const HIP = { dad: [-5.5, 42.4, -16], mom: [-5.5, 42.4, 16], dau: [-34.5, 42.4, -15], son: [-34.5, 42.4, 15] };
+      const IN_T = { dad: DAD_IN1 - .2, mom: SEAT_T.mom - .15, dau: SEAT_T.dau - .15, son: SEAT_T.son - .15 };
+      CARBOX.ppl = {};
+      RK.forEach(k => {
+        const g = new THREE.Group(), mats = [], hullM = new THREE.MeshBasicMaterial({ color: INK, side: THREE.BackSide, transparent: true });
+        mats.push(hullM); CARBOX.mats.push(hullM);
+        const mat = c => { const m = new THREE.MeshLambertMaterial(Object.assign({ color: c, transparent: true }, PO)); mats.push(m); CARBOX.mats.push(m); return m; };
+        const mesh = (geo, m, parent, hs = 1.12) => { const me = new THREE.Mesh(geo, m); const h = new THREE.Mesh(geo, hullM); h.scale.setScalar(hs); me.add(h); parent.add(me); return me; };
+        const limb = (a, b, r, m, parent) => { const A = V(...a), B = V(...b), d = B.clone().sub(A), me = mesh(new THREE.CylinderGeometry(r, r, d.length(), 10), m, parent, 1.14); me.position.copy(A.clone().add(B).multiplyScalar(.5)); me.quaternion.setFromUnitVectors(V(0, 1, 0), d.normalize()); return me; };
+        const cl = mat(CLOTH[k]), sk = mat(SKIN), hr = mat(HAIR), pants = mat('#4A4B48');
+        const torso = mesh(new THREE.CylinderGeometry(3.3, 4.0, 10, 14), cl, g); torso.position.set(-.6, 5.2, 0); torso.rotation.z = .1;
+        const head = new THREE.Group(); head.position.set(-1.0, 11, 0); g.add(head);
+        limb([0, 0, 0], [0, 1.6, 0], 1.3, sk, head);
+        const hd = mesh(new THREE.SphereGeometry(3.2, 16, 12), sk, head); hd.position.set(0, 4.4, 0); hd.scale.set(1, 1.12, .95);
+        const cap = mesh(new THREE.SphereGeometry(3.45, 16, 10, 0, Math.PI * 2, 0, Math.PI * .55), hr, head, 1.06); cap.position.set(-.35, 4.9, 0); cap.rotation.z = .35;
+        if (k === 'mom') { const b = mesh(new THREE.BoxGeometry(2.2, 6.5, 6.4), hr, head, 1.08); b.position.set(-2.6, 2.6, 0); }
+        if (k === 'dau') { const pt = mesh(new THREE.SphereGeometry(1.7, 10, 8), hr, head); pt.position.set(-3.6, 4.2, 0); const pt2 = mesh(new THREE.SphereGeometry(1.3, 10, 8), hr, head); pt2.position.set(-4.6, 2.6, 0); }
+        [-1, 1].forEach(sd => { const ey = new THREE.Mesh(new THREE.SphereGeometry(.38, 8, 6), hullM); ey.position.set(3.05, 4.9, sd * 1.15); head.add(ey); });
+        if (k === 'dad') [-1, 1].forEach(sd => { const ring = new THREE.Mesh(new THREE.TorusGeometry(.95, .17, 6, 18), hullM); ring.position.set(3.25, 4.9, sd * 1.2); ring.rotation.y = Math.PI / 2; head.add(ring); });
+        { const sm = new THREE.Mesh(new THREE.TorusGeometry(.8, .14, 6, 14, Math.PI), hullM); sm.position.set(3.1, 3.4, 0); sm.rotation.set(0, Math.PI / 2, Math.PI); head.add(sm); }
+        [-1, 1].forEach(sd => {
+          limb([.4, 1, sd * 2.1], [8.5, 1.2, sd * 2.1], 1.8, pants, g);                 // 허벅지
+          limb([8.5, 1.2, sd * 2.1], [10.5, -3.6, sd * 2.2], 1.5, pants, g);           // 정강이
+          const hand = k === 'dad' ? [18, 6.2, sd * 4.6] : [7.2, 2.8, sd * 2.6];       // 아빠는 핸들, 나머지는 무릎 위
+          const elbow = k === 'dad' ? [8, 5.2, sd * 5.4] : [1.6, 3.6, sd * 4.6];
+          limb([-1.2, 8.6, sd * 3.8], elbow, 1.15, cl, g); limb(elbow, hand, 1.0, sk, g);
+        });
+        g.position.set(...HIP[k]); g.scale.setScalar(.86); car.add(g);
+        CARBOX.ppl[k] = { g, head, mats, tin: IN_T[k] };
+      });
+      // 박자에 맞춘 끄덕임: 아빠는 노래가 나오면, 가족은 다 타고 나서 / 아빠 반응 때 크게
+      CARBOX.people = t => {
+        RK.forEach((k, i) => {
+          const P = CARBOX.ppl[k], a = clamp((t - P.tin) / .3);
+          P.mats.forEach(m => { m.fk = a; m.depthWrite = a > .95; });
+          P.g.visible = a > .01;
+          const on = k === 'dad' ? clamp((t - PLAY0) / .5) : clamp((t - ALL4) / .5);
+          const ph = ((t - PLAY0) / BEAT + i * .13) % 1, nod = Math.pow(Math.max(0, Math.cos(ph * Math.PI * 2)), 3);
+          let rz = -.16 * nod * on * (k === 'dad' || t > MIX_T ? 1 : .6), y = 0;
+          if (k === 'dad' && t > REACT && t < REACT + 1.5) { const e = t - REACT, w = Math.exp(-e * 3) * Math.abs(Math.sin(e * 10)); rz -= .35 * w; y += 1.6 * w; }
+          P.head.rotation.z = rz; P.g.position.y = 42.4 + y * .86;
+        });
+      };
+      // 아빠 머리 둘레 (꺾쇠 · 음표용)
+      CARBOX.dadBox = { kind: 'person', grp: { visible: true }, w: 2, h: 2, wp: (u, v) => CARBOX.root.localToWorld(V(-5.5, lerp(66, 46, v / 2), -16 + (u / 2 - .5) * 13)) };
+      CARBOX.dadHead = () => CARBOX.ppl.dad.head.localToWorld(V(0, 4.4, 0));
+      CARBOX.dadBox.wp = (u, v) => CARBOX.root.localToWorld(V(-5.5, lerp(61, 46, v / 2), -16 + (u / 2 - .5) * 12));
+    }
     const Qz = a => new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1), a);
     const PQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, CAR_YAW, 0, 'YXZ'));
     // 실내가 보이는 정도 (0 = 밖, 1 = 안)
@@ -425,10 +477,11 @@ function build() {
       const sc = CAR_K * carK(t) * ls; CARBOX.inner.scale.setScalar(Math.max(sc, 1e-4));
       CARBOX.wheels.forEach(w => w.rotation.z = -Math.max(0, t - DRIVE0) * 16);
       CARBOX.body.position.y = t > DRIVE0 ? Math.sin(t * 23) * .6 : 0;
-      CARBOX.shadowMesh.visible = u < .03; CARBOX.shadowMesh.material.fk = .3;
+      CARBOX.shadowMesh.visible = false;
       const I = CARBOX.inside(t);
-      for (const m of CARBOX.shell) { m.fk = m.isLineBasicMaterial ? 1 - .55 * I : 1 - .9 * I; m.transparent = m.fk < .999; m.depthWrite = m.fk > .95; }
-      for (const m of CARBOX.intMats) { m.fk = I; m.depthWrite = I > .95; }
+      for (const m of CARBOX.shell) { m.fk = m.isLineBasicMaterial ? 1 - .55 * I : 1 - .9 * I; m.transparent = m.fk < .999 || !!m.isGlass; m.depthWrite = m.fk > .95 && !m.isGlass; }
+      for (const m of CARBOX.intMats) { m.fk = 1; m.depthWrite = true; }
+      CARBOX.people(t);
     };
     CARBOX.wp = (u, v, z = 0) => CARBOX.root.localToWorld(V(0, 66 + z / CAR_S, 0));
     CARBOX.seat = (k, t) => { const s = SEATS3[k], up = ss((t - DRIVE0) / .5); return CARBOX.root.localToWorld(V(s[0] * (1 - .3 * up), lerp(s[1], 86, up), s[2] * (1 - .2 * up))); };
@@ -652,8 +705,8 @@ function buildAvSeg() {
     const carSc = t => .72 * Math.pow(Math.max(carK(t), 0), .6);
     if (k === 'dau') seg.push({ t0: SPIN1 - .2, d: .9, arc: 220, fn: t => PHONE.wp(-150, 160, 40).add(V(0, bob(t, 4, 12), 0)), sc: 1 });
     // 차에 탐: 아빠는 받는 장면에, 나머지는 함께 듣는 장면에
-    if (k === 'dad') seg.push({ t0: DAD_IN0, d: DAD_IN1 - DAD_IN0, arc: 300, fn: t => CARBOX.seat(k, t), sc: carSc, car: true });
-    else seg.push({ t0: SEAT_T[k] - .7, d: .7, arc: 360, fn: t => CARBOX.seat(k, t), sc: carSc, car: true });
+    if (k === 'dad') seg.push({ t0: DAD_IN0, d: DAD_IN1 - DAD_IN0, arc: 300, fn: t => CARBOX.seat(k, t), sc: 0, scE: u => Math.pow(u, 1.6), car: true });
+    else seg.push({ t0: SEAT_T[k] - .7, d: .7, arc: 360, fn: t => CARBOX.seat(k, t), sc: 0, scE: u => Math.pow(u, 1.6), car: true });
     seg.push({ t0: S5 + .3 + i * .06, d: 1.25, arc: 500, fn: t => { const a = t * 1.3 + i * Math.PI / 2, c = SPH.grp.position; const rr2 = SPH.inner.scale.x * SPH.R * 1.9; return c.clone().add(V(Math.cos(a) * rr2, Math.sin(a * 1.3) * 60, Math.sin(a) * rr2)); }, sc: .62 });
     AVSEG[k] = seg;
   });
@@ -676,11 +729,13 @@ function sphState(t) {
   if (t < DIVE_SPH + DIVE_SD) { const u = ss((t - DIVE_SPH) / DIVE_SD); const p = A_SPH.clone().lerp(inPh(), u); p.y += Math.sin(u * Math.PI) * 320; return { p, r: lerp(150, 112, u) }; }
   if (t < POP) return { p: inPh(), r: 112 * (1 + .28 * Math.pow(clamp((t - POP + .3) / .3), 2) + kickEnv(t) * .04) };
   // 마지막: 지도 위 차에서 다시 피어나 하늘로
-  const c0 = PHONE.wp(200, 430, 60);
-  if (t < S5) return { p: c0, r: 0 };
-  if (t < S5 + .3) return { p: c0, r: 165 * back(clamp((t - S5) / .3)) };
-  const u = eio((t - S5 - .3) / 1.3); const p = c0.clone().lerp(F_SPH, u); p.y += Math.sin(u * Math.PI) * 300;
-  return { p, r: lerp(165, 230, u) };
+  // 마무리: 화면이 비워지면 폰 속 홈의 구가 다시 차오르고(오프닝의 반대) → 천천히 화면 밖으로 떠올라 하늘로
+  const E0 = SPH_E0, e = ss((t - E0) / .75), lift = ss((t - E0 - .55) / .7);
+  if (t < E0) return { p: inPh(), r: 0 };
+  const c0 = PHONE.wp(200, 430, lerp(6, 125, e) + lift * 140);
+  if (t < S5 + .3) return { p: c0, r: 112 * e * (1 + kickEnv(t) * .04) };
+  const u = eio((t - S5 - .3) / 1.4); const p = c0.clone().lerp(F_SPH, u); p.y += Math.sin(u * Math.PI) * 260;
+  return { p, r: lerp(112, 230, u) };
 }
 
 // ---------- 3D 자동차 모델 (모델 공간: x 앞, y 위, z 옆) ----------
@@ -691,7 +746,7 @@ function buildCar3D(o) {
   const em = new THREE.LineBasicMaterial({ color: INK }); o.mats.push(em);
   const add = (g, mat, parent = body, thr = 30) => { const m = new THREE.Mesh(g, mat); parent.add(m); const e = new THREE.LineSegments(new THREE.EdgesGeometry(g, thr), em); m.add(e); return m; };
   const ext = (shape, depth, bev = 2.5) => { const g = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: true, bevelSize: bev, bevelThickness: bev, bevelSegments: 1, curveSegments: 8 }); g.translate(0, 0, -depth / 2); return g; };
-  const paint = L('#EEEFEA'), glass = L('#6D6E69'), dark = L('#2B2B29'), light = L('#FAFAF7'), trim = L('#B9BAB5');
+  const paint = L('#EEEFEA'), glass = L('#5E5F5A'), dark = L('#2B2B29'), light = L('#FAFAF7'), trim = L('#B9BAB5');
   // 차체 옆모습 (바퀴 아치 포함)
   const b = new THREE.Shape();
   b.moveTo(-84, 9); b.lineTo(-71, 9); b.absarc(-52, 14, 19, Math.PI, 0, true); b.lineTo(33, 9); b.absarc(52, 14, 19, Math.PI, 0, true);
@@ -731,6 +786,7 @@ function buildCar3D(o) {
     for (let k = 0; k < 5; k++) { const sp = new THREE.BoxGeometry(2.2, 9, 1); sp.translate(0, 4.5, 0); const m = add(sp, dark, w, 40); m.rotation.z = k / 5 * Math.PI * 2; m.position.z = sd * 7.4; }
     o.wheels.push(w);
   });
+  glass.transparent = true; glass.opacity = .42; glass.depthWrite = false; glass.isGlass = true;
   // 바닥 그림자 (차 밑)
   const sh = new THREE.Mesh(new THREE.PlaneGeometry(200, 104), new THREE.MeshBasicMaterial({ map: HATCH, transparent: true, depthWrite: false, opacity: .45 }));
   sh.rotation.x = -Math.PI / 2; sh.position.y = .8; root.add(sh); o.mats.push(sh.material); o.shadowMesh = sh;

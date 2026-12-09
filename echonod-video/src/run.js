@@ -240,7 +240,7 @@ function placeAll() {
 //  작업(job): 커서가 몰려와 요소를 만드는 시점. 대상 요소의 화면 좌표(u, v)로 지정
 // =====================================================================
 const JOBS = [], RIP = [];
-function job(o) { const j = Object.assign({ n: 8, lead: .3, hold: .16, kind: 'build', box: true, ripple: .5 }, o); if (j.kind !== 'drag') j.n = Math.max(1, Math.round(j.n * .22)); if (j.w === undefined && j.el) { j.x = 0; j.y = 0; j.w = j.el.w; j.h = j.el.h; } JOBS.push(j); }
+function job(o) { const j = Object.assign({ n: 8, lead: .3, hold: .16, kind: 'build', box: true, ripple: .5 }, o); if (j.kind === 'click' && j.n >= 10) j.n = 1; else if (j.kind !== 'drag') j.n = Math.max(1, Math.round(j.n * .22)); if (j.w === undefined && j.el) { j.x = 0; j.y = 0; j.w = j.el.w; j.h = j.el.h; } JOBS.push(j); }
 function bigRipple(t, el, u, v, n = 3, r = 240) { RIP.push({ t, el, u, v, big: n, r }); }
 function defineJobs() {
   for (let i = 0; i < 10; i++) { const u = R(-900, 900), v = R(-500, 700); job({ t: R(.35, 1.2), role: RK[i % 4], n: 4, kind: 'click', el: FLOOR, u, v, ripple: 1, lead: .25 }); }
@@ -256,7 +256,7 @@ function defineJobs() {
   // 딸 → 폰 속으로, 구 → 폰 속으로, 펑
   job({ t: DIVE_DAU, role: 'dau', n: 12, kind: 'click', el: AV.dau, u: 66, v: 66, ripple: .9, lead: .3 });
   bigRipple(DIVE_DAU + DIVE_DD, PHONE, 200, 430, 2, 220);
-  job({ t: DIVE_SPH, role: 'all', n: 24, kind: 'click', el: SPH, u: 1, v: 1, ripple: .8, lead: .3 });
+  job({ t: DIVE_SPH, role: 'dau', n: 24, kind: 'click', el: SPH, u: 1, v: 1, ripple: .8, lead: .3 });
   job({ t: POP - .03, role: 'dau', n: 30, kind: 'click', el: PHONE, u: 200, v: 430, ripple: .9, lead: .3 });
   bigRipple(POP, PHONE, 200, 430, 5, 650);
   PREV.forEach(q => { job({ t: q.t, role: 'dau', n: 10, kind: 'click', el: PH_L['g' + q.i], u: 150, v: 27, ripple: .9, lead: .25 }); bigRipple(q.t, PH_L['g' + q.i], 150, 27, 2, 120); });
@@ -273,7 +273,6 @@ function defineJobs() {
   job({ t: CAR_IN, role: 'all', n: 1, kind: 'drag', el: CARBOX, lead: .35, box: false });
   job({ t: CAR_IN, role: 'all', n: 26, el: CARBOX, box: false, ripple: .3 });
   bigRipple(CAR_IN, FLOOR, CAR_POS.x, CAR_POS.z, 3, 1200);
-  job({ t: PLANE1, role: 'dau', n: 10, kind: 'click', el: CARBOX, u: 85, v: 42, ripple: .8, box: false });
   job({ t: DAD_IN0, role: 'dad', n: 16, kind: 'click', el: AV.dad, u: 66, v: 66, ripple: .9, lead: .3 });
   job({ t: BOARD - .3, role: 'all', n: 14, el: CDS.base, box: false, ripple: .3 });
   bigRipple(BOARD + .35, CDS.board1, 800, 150, 3, 260);
@@ -285,21 +284,19 @@ function defineJobs() {
   job({ t: SPIN0 + .05, role: 'dau', n: 12, kind: 'click', el: PHONE, u: P.w - 20, v: 300, ripple: .6, lead: .25 });
   job({ t: T2R.head, role: 'dau', n: 8, el: REC.head });
   REC.rows.forEach((o, k) => job({ t: o.ta, role: k % 2 ? 'dau' : 'dad', n: 5, el: o }));
-  job({ t: REC_T, role: 'all', n: 24, kind: 'click', el: REC.head, u: 55, v: 120, ripple: .8, lead: .3 });
+  job({ t: REC_T, role: 'dau', n: 24, kind: 'click', el: REC.head, u: 55, v: 120, ripple: .8, lead: .3 });
   bigRipple(REC_T, REC.head, 55, 120, 4, 300);
   job({ t: REC_T + .1, role: 'dau', n: 6, el: REC.new });
   // 03 함께 듣는다: 차 안, 가족이 차례로 탐 → 플레이리스트 조합
   ['mom', 'dau', 'son'].forEach(k => { job({ t: SEAT_T[k] - .7, role: k, n: 10, kind: 'click', el: AV[k], u: 66, v: 66, ripple: .8, lead: .25 }); bigRipple(SEAT_T[k], CDS.board2, 800 - 170 + RK.indexOf(k) * 92, 290, 2, 90); });
   job({ t: FAM1, role: 'all', n: 6, el: CDS.mix });
-  job({ t: MIX_T, role: 'all', n: 60, kind: 'click', el: CDS.mix, u: 150, v: 33, ripple: .8, lead: .35 });
+  job({ t: MIX_T, role: 'mom', n: 60, kind: 'click', el: CDS.mix, u: 150, v: 33, ripple: .8, lead: .35 });
   bigRipple(MIX_T, CDS.mix, 150, 33, 4, 420);
   // 04 추억한다: 차가 폰 속으로 → '남긴 자리'
-  job({ t: DRIVE0, role: 'all', n: 20, kind: 'click', el: CARBOX, u: 85, v: 42, ripple: .9, lead: .35, box: false });
+  job({ t: DRIVE0, role: 'dad', n: 20, kind: 'click', el: CARBOX, u: 85, v: 42, ripple: .9, lead: .35, box: false });
   job({ t: INPH, role: 'dau', n: 12, kind: 'click', el: PHONE, u: 200, v: 430, ripple: .8, lead: .3 });
   bigRipple(INPH, PHONE, 200, 430, 4, 520);
-  job({ t: PIN_T, role: 'all', n: 24, kind: 'click', el: REC.head, u: 291, v: 120, ripple: .8, lead: .3 });
-  bigRipple(PIN_T, REC.head, 291, 120, 4, 300);
-  job({ t: PIN_T + .15, role: 'dau', n: 6, el: REC.places[0] });
+  bigRipple(PIN_T, MAPSCR, MAPSCR.pinU, MAPSCR.pinV, 4, 300);
   bigRipple(COLLAPSE, SPH, 1, 1, 5, 500);
   bigRipple(BURST, SPH, 1, 1, 4, 700);
 }
@@ -376,11 +373,10 @@ function cursorTarget(c, t) {
     const s = scr(j.el.wp(b.pu, b.pv, 2));
     return { x: s.x, y: s.y, k: 170 };
   }
-  if (c.role === 'dau' && c.i < 12 && t >= T1.type0 && t <= T1.type1) {
+  if (c.role === 'dau' && c.i < 4 && t >= T1.type0 && t <= T1.type1) {
     const p = caretXY(t), s = scr(PH_L.msg.wp(p.x - (P.x + 24), 28, 2));
     return { x: s.x + Math.cos(c.p1 + t * 3) * 40 * c.r0 + 10, y: s.y + Math.sin(c.p2 + t * 3) * 30 * c.r0 + 16, k: 160 };
   }
-  if (c === CARRIERS[0] && t >= RF0 && t <= REC_T) { const s = scr(SYM.at(t).p); return { x: s.x, y: s.y, k: 500 }; }
   const p = idleTarget(c, t);
   return { x: p.x, y: p.y, k: c.k * (t > S5 && t < BURST ? 2.4 : 1) };
 }
@@ -408,9 +404,8 @@ function cursorAlpha(c, t) {
   if (t > S5) return 1;
   let a = 0;
   for (const b of c.busy) { if (t < b.t0 - .12 || t > b.t1 + .3) continue; a = Math.max(a, Math.min(clamp((t - (b.t0 - .12)) / .12), clamp((b.t1 + .3 - t) / .3))); }
-  if (c.role === 'dau' && c.i < 12 && t >= T1.type0 - .15 && t <= T1.type1 + .3) a = Math.max(a, Math.min(clamp((t - T1.type0 + .15) / .15), clamp((T1.type1 + .3 - t) / .3)));
+  if (c.role === 'dau' && c.i < 4 && t >= T1.type0 - .15 && t <= T1.type1 + .3) a = Math.max(a, Math.min(clamp((t - T1.type0 + .15) / .15), clamp((T1.type1 + .3 - t) / .3)));
   if (t >= S4 && c.i % 4 === 0 && t >= DRAW0 - .25 && t < DRAW1 + .5) a = Math.max(a, Math.min(clamp((t - DRAW0 + .25) / .15), clamp((DRAW1 + .5 - t) / .3)));
-  if (c === CARRIERS[0] && t >= RF0 - .1 && t <= REC_T + .3) a = Math.max(a, Math.min(clamp((t - RF0 + .1) / .1), clamp((REC_T + .3 - t) / .3)));
   return a;
 }
 
@@ -555,7 +550,7 @@ function heroes() {
     { H: SAVE, pre: .45, post: 1.1, a: .72, w: .42, set: new Set([CDS.save, CDS.gift, CARBOX, SYM]), br: t => t < SAVE + .45 ? [CDS.save, SAVE - .45] : [SYM, SAVE + .45] },
     { H: REC_T, pre: .6, post: 1.0, a: .7, w: .4, set: new Set([REC.new, REC.head, SYM, AV.dau]), br: t => t < REC_T + .05 ? [SYM, REC_T - .6] : [REC.new, REC_T + .05] },
     { H: MIX_T, pre: .6, post: 1.3, a: .72, w: .45, set: new Set([CDS.mix, CDS.now, CARBOX]), br: t => t < MIX_T + .45 ? [CDS.mix, MIX_T - .6] : [CDS.now, MIX_T + .45] },
-    { H: PIN_T, pre: .6, post: 1.4, a: .7, w: .42, set: new Set([REC.head, REC.places[0]]), br: t => t < PIN_T + .05 ? [REC.head, PIN_T - .6] : [REC.places[0], PIN_T + .05] },
+    { H: PIN_T, pre: .5, post: 1.4, a: .7, w: .42, set: new Set([MAPSCR]), br: t => [MAPSCR.pinBox, PIN_T - .05] },
   ];
   return HEROES;
 }

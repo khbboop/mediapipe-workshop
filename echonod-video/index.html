@@ -610,7 +610,7 @@ function carWorld(t) { const c = carPose(t); return { p: mapW(c.x, c.y, 40), ang
 // =====================================================================
 //  요소 만들기
 // =====================================================================
-let REC = { rows: [] }, CDS = {}, SYM, SPH, BURSTP, AV = {}, PHONE, PH_L = [], RCARDS = [], ARCH, TILES = [], DISPEL, DSEL = {}, ROWEL = [], GIFT, MAPEL, CARBOX, PINEL = [], RPL = [], NOTE, PLANE, FLYC = [], LOGO;
+let REC = { rows: [] }, CDS = {}, SYM, SPH, BURSTP, AV = {}, PHONE, PH_L = [], RCARDS = [], ARCH, TILES = [], DISPEL, DSEL = {}, ROWEL = [], GIFT, MAPEL, MAPSCR, CARBOX, PINEL = [], RPL = [], NOTE, PLANE, FLYC = [], LOGO;
 let STEMS = [], SHADOWS = {}, LINES = {};
 function phoneFrame(x, y, t, recv) {
   const home = !recv && t < POP;
@@ -786,7 +786,7 @@ function build() {
     o.place = t => atUI(o, o.cu, o.cv0 + (dv ? dv(t) : 0), o.th + 1 + base * expl2(t) + bob(t, seed, 7) * expl2(t));
     return o;
   };
-  REC.head = rch({ x: P.x + 24, y: P.y + 120, w: 352, h: 160 }, 40, 1, { ta: T2R.head, tb: REC_OFF + .25, outD: .3, th: 8, clear: true, edge: false,
+  REC.head = rch({ x: P.x + 24, y: P.y + 120, w: 352, h: 160 }, 40, 1, { ta: T2R.head, tb: DRIVE0 + .25, outD: .25, th: 8, clear: true, edge: false,
     draw: t => {
       const x = P.x + 24, y = P.y + 120;
       // 가족 고르기: 아빠가 골라져 있음
@@ -820,10 +820,10 @@ function build() {
   const shift = t => DROW.gap * ss((t - REC_T + .38) / .32);
   DUO.forEach((d, k) => {
     const y = DROW.y0 + k * DROW.gap;
-    const o = rch({ x: DROW.x, y, w: 352, h: DROW.h }, 70 + k * 22, 3 + k, { ta: T2R.rows + k * .06, tb: PIN_T, outD: .15, th: 10, draw: () => duoRow(d, DROW.x, y, false) }, shift);
+    const o = rch({ x: DROW.x, y, w: 352, h: DROW.h }, 70 + k * 22, 3 + k, { ta: T2R.rows + k * .06, tb: DRIVE0 + .12 + k * .03, outD: .2, th: 10, draw: () => duoRow(d, DROW.x, y, false) }, shift);
     REC.rows.push(o);
   });
-  REC.new = rch({ x: DROW.x, y: DROW.y0, w: 352, h: DROW.h }, 150, 9, { ta: REC_T - .01, tb: PIN_T, outD: .15, inD: .22, th: 14,
+  REC.new = rch({ x: DROW.x, y: DROW.y0, w: 352, h: DROW.h }, 150, 9, { ta: REC_T - .01, tb: DRIVE0 + .1, outD: .2, inD: .22, th: 14,
     draw: t => duoRow(DUO_NEW, DROW.x, DROW.y0, true) });
   { const pl = REC.new.place; REC.new.place = t => { pl(t); REC.new.grp.position.z += 140 * Math.exp(-Math.max(0, t - REC_T) * 3.2); }; }
   // '남긴 자리': 노래가 남은 길 (맨 위가 오늘 아빠의 출근길)
@@ -840,10 +840,73 @@ function build() {
   };
   REC.places = PLACES.map((d, k) => {
     const y = DROW.y0 + k * DROW.gap;
-    const o = rch({ x: DROW.x, y, w: 352, h: DROW.h }, 70 + k * 22, 3 + k, { ta: PIN_T + .08 + k * .06, tb: REC_OFF + (4 - k) * .05, outD: .25, inD: .22, th: k ? 10 : 14, draw: () => placeRow(d, DROW.x, y, k === 0) });
+    const o = rch({ x: DROW.x, y, w: 352, h: DROW.h }, 70 + k * 22, 3 + k, { ta: 1e9, tb: REC_OFF + (4 - k) * .05, outD: .25, inD: .22, th: k ? 10 : 14, draw: () => placeRow(d, DROW.x, y, k === 0) });
     if (!k) { const pl = o.place; o.place = t => { pl(t); o.grp.position.z += 140 * Math.exp(-Math.max(0, t - PIN_T) * 3.2); }; }
     return o;
   });
+  // '남긴 자리' 지도 화면: 차가 폰 속으로 들어오면 작은 차 표시가 되어 길을 달리고, 그 자리에 핀이 꽂힘
+  {
+    const R = { x: P.x + 16, y: P.y + 64, w: 368, h: 772 };
+    const MR = [[60, 760], [118, 590], [200, 430], [288, 330], [246, 214], [330, 118]];
+    const mr = s => { const n = MR.length - 1, f = clamp(s) * n, i = Math.min(n - 1, Math.floor(f)), u = f - i;
+      const a = MR[Math.max(0, i - 1)], b = MR[i], c = MR[i + 1], d = MR[Math.min(n, i + 2)];
+      const cr = (a, b, c, d) => .5 * (2 * b + (-a + c) * u + (2 * a - 5 * b + 4 * c - d) * u * u + (-a + 3 * b - 3 * c + d) * u * u * u);
+      return [P.x + cr(a[0], b[0], c[0], d[0]), P.y + cr(a[1], b[1], c[1], d[1])]; };
+    const carS2 = t => .4 + .2 * eio(clamp((t - INPH - .1) / (PIN_T - INPH - .1))) + .17 * eo(clamp((t - PIN_T - .2) / 2.4));
+    const S_PIN = .6, PP = mr(S_PIN);
+    const OLD = [{ s: .14, song: 'gohyang' }, { s: .86, song: 'neon' }, { x: P.x + 90, y: P.y + 300, song: 'geudae' }, { x: P.x + 320, y: P.y + 640, song: 'homesick' }];
+    const CW = 236, CH = 84, CX = Math.min(R.x + R.w - CW - 14, PP[0] - 40), CY = PP[1] + 30;
+    const pin = (x, y, song, big, sc = 1) => {
+      ctx.save(); ctx.translate(x, y); ctx.scale(sc, sc);
+      const r = big ? 22 : 15;
+      ctx.beginPath(); ctx.arc(0, -r - 12, r, Math.PI * .78, Math.PI * 2.22); ctx.lineTo(0, 0); ctx.closePath();
+      ctx.fillStyle = big ? INK : PAPER; ctx.fill(); ctx.lineWidth = 1.6; ctx.strokeStyle = INK; ctx.stroke();
+      cover(song, -r * .7, -r - 12 - r * .7, r * 1.4, r * .35, null, false);
+      ctx.restore();
+    };
+    MAPSCR = rch(R, 60, 11, { ta: DRIVE0 + .32, tb: REC_OFF + .25, inD: .3, outD: .3, th: 8, r: 34,
+      draw: t => {
+        const { x, y, w, h } = R;
+        rr(x, y, w, h, 34); ctx.fillStyle = PAPER; ctx.fill();
+        text('남긴 자리', x + 24, y + 44, 24, 700); mono('나와 아빠', x + 26, y + 70, 12, SUB);
+        const n = t > PIN_T ? 6 : 5; text(`${n}곳`, x + w - 24, y + 44, 18, 700, INK, 'right');
+        ctx.save(); rr(x + 10, y + 92, w - 20, h - 104, 22); ctx.clip();
+        ctx.fillStyle = '#EFEFEC'; ctx.fillRect(x, y + 92, w, h);
+        ctx.fillStyle = '#B9BAB5'; for (let gx = x + 18; gx < x + w; gx += 20) for (let gy = y + 104; gy < y + h; gy += 20) ctx.fillRect(gx - 1, gy - 1, 2, 2);
+        ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 9;
+        [[0, 520, 400, 610], [40, 230, 400, 280], [150, 860, 230, 80]].forEach(([a, b, c, d]) => { ctx.beginPath(); ctx.moveTo(P.x + a, P.y + b); ctx.bezierCurveTo(P.x + (a + c) / 2, P.y + b - 90, P.x + (a + c) / 2, P.y + d + 90, P.x + c, P.y + d); ctx.stroke(); });
+        // 길
+        ctx.beginPath(); for (let i = 0; i <= 120; i++) { const q = mr(i / 120); i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]); }
+        ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 16; ctx.lineCap = 'round'; ctx.stroke(); ctx.strokeStyle = '#9C9D98'; ctx.lineWidth = 5; ctx.stroke();
+        const cs = carS2(t);
+        if (t > INPH) { ctx.beginPath(); for (let i = 0; i <= 60; i++) { const q = mr(.4 + (cs - .4) * i / 60); i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]); } ctx.strokeStyle = INK; ctx.lineWidth = 6; ctx.stroke(); }
+        OLD.forEach(o => { const q = o.s !== undefined ? mr(o.s) : [o.x, o.y]; pin(q[0], q[1], o.song, false); });
+        // 새 핀: 아빠의 출근길
+        if (t > PIN_T - .05) {
+          const e = t - PIN_T, drop = Math.max(0, 1 - e / .22), b = e > .22 ? Math.exp(-(e - .22) * 7) * Math.abs(Math.sin((e - .22) * 20)) * 14 : 0;
+          pin(PP[0], PP[1] - drop * 160 - b, 'seonmul', true, back(clamp(e / .25)) );
+          const ca = clamp((e - .2) / .25);
+          if (ca > 0) { ctx.save(); ctx.globalAlpha = ca; ctx.translate(0, (1 - ca) * 14);
+            card(CX, CY, CW, CH, 14, '#FFFFFF', false); ctx.lineWidth = 2; ctx.strokeStyle = INK; rr(CX, CY, CW, CH, 14); ctx.stroke();
+            cover('seonmul', CX + 12, CY + 12, 60, 8, null, false);
+            text('아빠의 출근길', CX + 84, CY + 30, 16, 700); text('선물 · 멜로망스', CX + 84, CY + 52, 12, 500, SUB);
+            dot('dau', CX + 90, CY + 69, 5); dot('dad', CX + 101, CY + 69, 5); text('오늘', CX + CW - 14, CY + 70, 11, 600, SUB, 'right');
+            ctx.restore(); }
+        }
+        // 폰 속으로 들어온 차 → 작은 차 표시
+        if (t > INPH) {
+          const q = mr(cs), q2 = mr(cs + .01), ang = Math.atan2(q2[1] - q[1], q2[0] - q[0]) + Math.PI / 2, sc = back(clamp((t - INPH) / .3));
+          ctx.save(); ctx.translate(q[0], q[1]); ctx.rotate(ang); ctx.scale(sc, sc);
+          ctx.beginPath(); ctx.arc(0, 0, 30, 0, 7); ctx.fillStyle = 'rgba(20,20,20,.08)'; ctx.fill();
+          rr(-11, -19, 22, 38, 8); ctx.fillStyle = INK; ctx.fill(); rr(-8, -12, 16, 8, 3); ctx.fillStyle = '#A9AAA5'; ctx.fill(); rr(-8, 6, 16, 6, 3); ctx.fill();
+          ctx.restore();
+        }
+        ctx.restore();
+        rr(x, y, w, h, 34); ctx.lineWidth = 1.2; ctx.strokeStyle = '#D4D5D0'; ctx.stroke();
+      }, dyn: t => t > DRIVE0 + .3 && t < PIN_T + 2.6 });
+    MAPSCR.pinU = PP[0] - R.x; MAPSCR.pinV = PP[1] - 40 - R.y;
+    MAPSCR.pinBox = { grp: MAPSCR.grp, w: CW + 70, h: CH + 110, wp: (u, v, z) => MAPSCR.wp(CX - R.x - 10 + u, PP[1] - 80 - R.y + v, z) };
+  }
   // 아빠에게서 폰 기록으로 날아드는 앨범 커버
   if (0) REC.fly = el({ w: 96, h: 96, th: 10, r: 4, ta: RF0, tb: REC_T + .02, inD: .08, outD: .04, pass: 3, draw: () => cover(DUO_NEW.s, 0, 0, 96) });
 
@@ -1562,7 +1625,7 @@ function placeAll() {
 //  작업(job): 커서가 몰려와 요소를 만드는 시점. 대상 요소의 화면 좌표(u, v)로 지정
 // =====================================================================
 const JOBS = [], RIP = [];
-function job(o) { const j = Object.assign({ n: 8, lead: .3, hold: .16, kind: 'build', box: true, ripple: .5 }, o); if (j.kind !== 'drag') j.n = Math.max(1, Math.round(j.n * .22)); if (j.w === undefined && j.el) { j.x = 0; j.y = 0; j.w = j.el.w; j.h = j.el.h; } JOBS.push(j); }
+function job(o) { const j = Object.assign({ n: 8, lead: .3, hold: .16, kind: 'build', box: true, ripple: .5 }, o); if (j.kind === 'click' && j.n >= 10) j.n = 1; else if (j.kind !== 'drag') j.n = Math.max(1, Math.round(j.n * .22)); if (j.w === undefined && j.el) { j.x = 0; j.y = 0; j.w = j.el.w; j.h = j.el.h; } JOBS.push(j); }
 function bigRipple(t, el, u, v, n = 3, r = 240) { RIP.push({ t, el, u, v, big: n, r }); }
 function defineJobs() {
   for (let i = 0; i < 10; i++) { const u = R(-900, 900), v = R(-500, 700); job({ t: R(.35, 1.2), role: RK[i % 4], n: 4, kind: 'click', el: FLOOR, u, v, ripple: 1, lead: .25 }); }
@@ -1578,7 +1641,7 @@ function defineJobs() {
   // 딸 → 폰 속으로, 구 → 폰 속으로, 펑
   job({ t: DIVE_DAU, role: 'dau', n: 12, kind: 'click', el: AV.dau, u: 66, v: 66, ripple: .9, lead: .3 });
   bigRipple(DIVE_DAU + DIVE_DD, PHONE, 200, 430, 2, 220);
-  job({ t: DIVE_SPH, role: 'all', n: 24, kind: 'click', el: SPH, u: 1, v: 1, ripple: .8, lead: .3 });
+  job({ t: DIVE_SPH, role: 'dau', n: 24, kind: 'click', el: SPH, u: 1, v: 1, ripple: .8, lead: .3 });
   job({ t: POP - .03, role: 'dau', n: 30, kind: 'click', el: PHONE, u: 200, v: 430, ripple: .9, lead: .3 });
   bigRipple(POP, PHONE, 200, 430, 5, 650);
   PREV.forEach(q => { job({ t: q.t, role: 'dau', n: 10, kind: 'click', el: PH_L['g' + q.i], u: 150, v: 27, ripple: .9, lead: .25 }); bigRipple(q.t, PH_L['g' + q.i], 150, 27, 2, 120); });
@@ -1595,7 +1658,6 @@ function defineJobs() {
   job({ t: CAR_IN, role: 'all', n: 1, kind: 'drag', el: CARBOX, lead: .35, box: false });
   job({ t: CAR_IN, role: 'all', n: 26, el: CARBOX, box: false, ripple: .3 });
   bigRipple(CAR_IN, FLOOR, CAR_POS.x, CAR_POS.z, 3, 1200);
-  job({ t: PLANE1, role: 'dau', n: 10, kind: 'click', el: CARBOX, u: 85, v: 42, ripple: .8, box: false });
   job({ t: DAD_IN0, role: 'dad', n: 16, kind: 'click', el: AV.dad, u: 66, v: 66, ripple: .9, lead: .3 });
   job({ t: BOARD - .3, role: 'all', n: 14, el: CDS.base, box: false, ripple: .3 });
   bigRipple(BOARD + .35, CDS.board1, 800, 150, 3, 260);
@@ -1607,21 +1669,19 @@ function defineJobs() {
   job({ t: SPIN0 + .05, role: 'dau', n: 12, kind: 'click', el: PHONE, u: P.w - 20, v: 300, ripple: .6, lead: .25 });
   job({ t: T2R.head, role: 'dau', n: 8, el: REC.head });
   REC.rows.forEach((o, k) => job({ t: o.ta, role: k % 2 ? 'dau' : 'dad', n: 5, el: o }));
-  job({ t: REC_T, role: 'all', n: 24, kind: 'click', el: REC.head, u: 55, v: 120, ripple: .8, lead: .3 });
+  job({ t: REC_T, role: 'dau', n: 24, kind: 'click', el: REC.head, u: 55, v: 120, ripple: .8, lead: .3 });
   bigRipple(REC_T, REC.head, 55, 120, 4, 300);
   job({ t: REC_T + .1, role: 'dau', n: 6, el: REC.new });
   // 03 함께 듣는다: 차 안, 가족이 차례로 탐 → 플레이리스트 조합
   ['mom', 'dau', 'son'].forEach(k => { job({ t: SEAT_T[k] - .7, role: k, n: 10, kind: 'click', el: AV[k], u: 66, v: 66, ripple: .8, lead: .25 }); bigRipple(SEAT_T[k], CDS.board2, 800 - 170 + RK.indexOf(k) * 92, 290, 2, 90); });
   job({ t: FAM1, role: 'all', n: 6, el: CDS.mix });
-  job({ t: MIX_T, role: 'all', n: 60, kind: 'click', el: CDS.mix, u: 150, v: 33, ripple: .8, lead: .35 });
+  job({ t: MIX_T, role: 'mom', n: 60, kind: 'click', el: CDS.mix, u: 150, v: 33, ripple: .8, lead: .35 });
   bigRipple(MIX_T, CDS.mix, 150, 33, 4, 420);
   // 04 추억한다: 차가 폰 속으로 → '남긴 자리'
-  job({ t: DRIVE0, role: 'all', n: 20, kind: 'click', el: CARBOX, u: 85, v: 42, ripple: .9, lead: .35, box: false });
+  job({ t: DRIVE0, role: 'dad', n: 20, kind: 'click', el: CARBOX, u: 85, v: 42, ripple: .9, lead: .35, box: false });
   job({ t: INPH, role: 'dau', n: 12, kind: 'click', el: PHONE, u: 200, v: 430, ripple: .8, lead: .3 });
   bigRipple(INPH, PHONE, 200, 430, 4, 520);
-  job({ t: PIN_T, role: 'all', n: 24, kind: 'click', el: REC.head, u: 291, v: 120, ripple: .8, lead: .3 });
-  bigRipple(PIN_T, REC.head, 291, 120, 4, 300);
-  job({ t: PIN_T + .15, role: 'dau', n: 6, el: REC.places[0] });
+  bigRipple(PIN_T, MAPSCR, MAPSCR.pinU, MAPSCR.pinV, 4, 300);
   bigRipple(COLLAPSE, SPH, 1, 1, 5, 500);
   bigRipple(BURST, SPH, 1, 1, 4, 700);
 }
@@ -1698,11 +1758,10 @@ function cursorTarget(c, t) {
     const s = scr(j.el.wp(b.pu, b.pv, 2));
     return { x: s.x, y: s.y, k: 170 };
   }
-  if (c.role === 'dau' && c.i < 12 && t >= T1.type0 && t <= T1.type1) {
+  if (c.role === 'dau' && c.i < 4 && t >= T1.type0 && t <= T1.type1) {
     const p = caretXY(t), s = scr(PH_L.msg.wp(p.x - (P.x + 24), 28, 2));
     return { x: s.x + Math.cos(c.p1 + t * 3) * 40 * c.r0 + 10, y: s.y + Math.sin(c.p2 + t * 3) * 30 * c.r0 + 16, k: 160 };
   }
-  if (c === CARRIERS[0] && t >= RF0 && t <= REC_T) { const s = scr(SYM.at(t).p); return { x: s.x, y: s.y, k: 500 }; }
   const p = idleTarget(c, t);
   return { x: p.x, y: p.y, k: c.k * (t > S5 && t < BURST ? 2.4 : 1) };
 }
@@ -1730,9 +1789,8 @@ function cursorAlpha(c, t) {
   if (t > S5) return 1;
   let a = 0;
   for (const b of c.busy) { if (t < b.t0 - .12 || t > b.t1 + .3) continue; a = Math.max(a, Math.min(clamp((t - (b.t0 - .12)) / .12), clamp((b.t1 + .3 - t) / .3))); }
-  if (c.role === 'dau' && c.i < 12 && t >= T1.type0 - .15 && t <= T1.type1 + .3) a = Math.max(a, Math.min(clamp((t - T1.type0 + .15) / .15), clamp((T1.type1 + .3 - t) / .3)));
+  if (c.role === 'dau' && c.i < 4 && t >= T1.type0 - .15 && t <= T1.type1 + .3) a = Math.max(a, Math.min(clamp((t - T1.type0 + .15) / .15), clamp((T1.type1 + .3 - t) / .3)));
   if (t >= S4 && c.i % 4 === 0 && t >= DRAW0 - .25 && t < DRAW1 + .5) a = Math.max(a, Math.min(clamp((t - DRAW0 + .25) / .15), clamp((DRAW1 + .5 - t) / .3)));
-  if (c === CARRIERS[0] && t >= RF0 - .1 && t <= REC_T + .3) a = Math.max(a, Math.min(clamp((t - RF0 + .1) / .1), clamp((REC_T + .3 - t) / .3)));
   return a;
 }
 
@@ -1877,7 +1935,7 @@ function heroes() {
     { H: SAVE, pre: .45, post: 1.1, a: .72, w: .42, set: new Set([CDS.save, CDS.gift, CARBOX, SYM]), br: t => t < SAVE + .45 ? [CDS.save, SAVE - .45] : [SYM, SAVE + .45] },
     { H: REC_T, pre: .6, post: 1.0, a: .7, w: .4, set: new Set([REC.new, REC.head, SYM, AV.dau]), br: t => t < REC_T + .05 ? [SYM, REC_T - .6] : [REC.new, REC_T + .05] },
     { H: MIX_T, pre: .6, post: 1.3, a: .72, w: .45, set: new Set([CDS.mix, CDS.now, CARBOX]), br: t => t < MIX_T + .45 ? [CDS.mix, MIX_T - .6] : [CDS.now, MIX_T + .45] },
-    { H: PIN_T, pre: .6, post: 1.4, a: .7, w: .42, set: new Set([REC.head, REC.places[0]]), br: t => t < PIN_T + .05 ? [REC.head, PIN_T - .6] : [REC.places[0], PIN_T + .05] },
+    { H: PIN_T, pre: .5, post: 1.4, a: .7, w: .42, set: new Set([MAPSCR]), br: t => [MAPSCR.pinBox, PIN_T - .05] },
   ];
   return HEROES;
 }

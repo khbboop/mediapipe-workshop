@@ -10,18 +10,19 @@ function cws(t) { const p = V(); for (let k = -4; k <= 4; k++) p.add(carWorld(t 
 function carDir(t) { const d = cws(t + .45).sub(cws(t - .45)); d.y = 0; return d.lengthSq() < 1e-4 ? V(0, 0, -1) : d.normalize(); }
 function chase(t, back, side, up) { const c = cws(t), d = carDir(t), s = V(-d.z, 0, d.x); return c.clone().add(d.clone().multiplyScalar(-back)).add(s.multiplyScalar(side)).add(V(0, up, 0)); }
 function buildCam() {
-  const n = PHF.normal, xa = PHF.xAxis, M = PHF(200, 430, 170), Q = PHF(200, 704, 254), B = PHF(200, 777, 366);
+  const n = PHF.normal, xa = PHF.xAxis, M = PHF(200, 430, 170), O = PHF(200, 430, 100), Lst = PHF(200, 360, 140), Q = PHF(200, 704, 254), B = PHF(200, 777, 366);
   const dn = DPF.normal, dx = DPF.xAxis, G = DPF(300, 657, 363);
   const add = (...vs) => vs.reduce((a, b) => a.clone().add(b), V());
   const mul = (v, s) => v.clone().multiplyScalar(s);
   const mapUp = mul(dn, -1);
   return [
-    { t: 0, p: V(0, 560, 1800), l: V(0, 470, 0), fov: 34 },
-    { t: 1.45, p: V(80, 520, 1380), l: V(0, 480, 0), fov: 34 },
-    { t: 2.55, p: V(-1000, 110, 700), l: V(-40, 560, 0), fov: 52, roll: -10 },
-    { t: 3.35, p: V(-300, 1300, 1500), l: V(600, 560, -100), fov: 46, roll: 4 },
-    { t: 4.45, p: V(250, 1650, 1550), l: PHF(200, 430, 120), fov: 40 },
-    { t: 5.55, p: add(M, mul(xa, -1500), mul(n, 450), V(0, 180, 0)), l: M, fov: 36 },
+    { t: 0, p: V(0, 620, 1900), l: V(0, 470, 0), fov: 34 },
+    { t: 1.3, p: V(-380, 1000, 1500), l: V(0, 470, 0), fov: 40, roll: -4 },
+    { t: 2.3, p: V(-650, 760, 1650), l: V(520, 500, -100), fov: 46, roll: -2 },
+    { t: 3.1, p: add(O, mul(n, 1900), mul(xa, -900), V(0, 320, 0)), l: add(O, mul(xa, -250), V(0, 40, 0)), fov: 42, roll: 3 },
+    { t: 3.8, p: add(O, mul(n, 1150), mul(xa, -120), V(0, 40, 0)), l: O, fov: 38 },
+    { t: 4.7, p: add(Lst, mul(n, 980), mul(xa, 200), V(0, 120, 0)), l: Lst, fov: 31, roll: -2 },
+    { t: 5.4, p: add(Lst, mul(n, 900), mul(xa, -160), V(0, 60, 0)), l: Lst.clone().lerp(Q, .18), fov: 31, roll: 2 },
     { t: 6.15, p: add(Q, mul(n, 1150), mul(xa, 260), V(0, 140, 0)), l: Q, fov: 28 },
     { t: 6.95, p: add(Q, mul(n, 860), mul(xa, 90), V(0, 80, 0)), l: Q, fov: 27 },
     { t: 7.3, p: add(B, mul(n, 1000), mul(xa, -380), V(0, -120, 0)), l: B.clone().add(V(0, 120, 0)), fov: 30, roll: 5 },
@@ -110,11 +111,16 @@ function updateWorld(t) {
   }
   // 연결선 / 기둥 / 그림자 / 궤적
   RK.forEach((k, i) => {
-    const u = eo((t - AVT0[i] + .05) / .25), a = clamp((S1 + .35 - t) / .3);
+    const u = eo((t - AVT0[i] + .05) / .25), a = clamp((DIVE_DAU - t) / .35);
     if (t < AVT0[i] - .05 || a <= 0) return setLine(LINES.conn[i], null);
     const s = SPH.grp.position, e = AV[k].grp.position;
     setLine(LINES.conn[i], [s, s.clone().lerp(e, u)], a);
   });
+  {
+    const a = clamp((t - AVT0[0]) / .5) * clamp((DIVE_SPH + .25 - t) / .4);
+    const pts = []; for (let i = 0; i <= 120; i++) pts.push(V(Math.cos(i / 120 * Math.PI * 2) * ORB.r, 0, Math.sin(i / 120 * Math.PI * 2) * ORB.r).applyEuler(ORB.tilt).add(A_SPH));
+    setLine(LINES.orb, a > 0 ? pts : null, a);
+  }
   for (const s of STEMS) { const p = s.get(t); setLine(s.l, p && p.y > 30 ? [p, V(p.x, 0, p.z)] : null, WORLD_DIM); }
   const sp = SPH.grp.position, sr = SPH.inner.scale.x;
   setShadow(SHADOWS.sph, sp, sr * 1.9, sr * 1.9, SPH.grp.visible ? 1 : 0);
@@ -162,17 +168,25 @@ function placeAll() {
   SPH.R = 1;
   SPH.place = t => {
     const s = sphState(t);
-    SPH.grp.position.copy(s.p);
+    SPH.grp.position.copy(s.p); if (s.r < 1) SPH.grp.visible = false;
     SPH.inner.scale.multiplyScalar(s.r * (1 + kickEnv(t) * (t > MIX_T && t < S4 ? .06 : .03)));
     SPH.spin.rotation.set(.3, t * .9, 0); SPH.orbit.rotation.set(.35 + Math.sin(t * .7) * .15, t * .5, .25);
     SPH.outline.quaternion.copy(camera.quaternion);
     const w = RK.map(k => t < S3 || t > S5 ? 1 : clamp((t - SEAT_T[k]) / .5) * .85 + .15);
     SPH.stip.forEach((p, i) => p.geometry.setDrawRange(0, Math.floor(650 * w[i])));
   };
+  BURSTP.place = t => {
+    const u = clamp((t - POP) / .75);
+    BURSTP.grp.position.copy(PHONE.wp(200, 430, 125));
+    BURSTP.grp.rotation.set(t * .4, t * .7, 0);
+    BURSTP.inner.scale.setScalar(140 + 1100 * eo(u));
+    BURSTP.alpha *= 1 - u * u;
+  };
   RK.forEach(k => {
     const o = AV[k];
     o.place = t => {
       const s = avState(k, t);
+      if (s.sc < .03) { o.grp.visible = false; return; }
       o.grp.position.copy(s.p);
       const pulse = k === 'dad' && t > PLANE1 && t < PLANE1 + 1 ? 1 + Math.exp(-(t - PLANE1) * 6) * .25 : 1;
       o.inner.scale.multiplyScalar(s.sc * pulse);
@@ -208,7 +222,14 @@ function defineJobs() {
   job({ t: T1.phone, role: 'dau', n: 1, kind: 'drag', el: PHONE, lead: .3 });
   job({ t: T1.phone, role: 'all', n: 26, el: PHONE, box: false, ripple: .3 });
   bigRipple(T1.phone, FLOOR, PH_POS.x, PH_POS.z + 80, 3, 700);
-  RK.forEach((k, i) => job({ t: S1 + .1 + i * .07 + .7, role: k, n: 6, kind: 'click', el: AV[k], u: 66, v: 66, ripple: .8 }));
+  RK.forEach((k, i) => { if (k !== 'dau') job({ t: S1 + .1 + i * .07 + .7, role: k, n: 6, kind: 'click', el: AV[k], u: 66, v: 66, ripple: .8 }); });
+  // 딸 → 폰 속으로, 구 → 폰 속으로, 펑
+  job({ t: DIVE_DAU, role: 'dau', n: 12, kind: 'click', el: AV.dau, u: 66, v: 66, ripple: .9, lead: .3 });
+  bigRipple(DIVE_DAU + DIVE_DD, PHONE, 200, 430, 2, 220);
+  job({ t: DIVE_SPH, role: 'all', n: 24, kind: 'click', el: SPH, u: 1, v: 1, ripple: .8, lead: .3 });
+  job({ t: POP - .03, role: 'dau', n: 30, kind: 'click', el: PHONE, u: 200, v: 430, ripple: .9, lead: .3 });
+  bigRipple(POP, PHONE, 200, 430, 5, 650);
+  PREV.forEach(q => { job({ t: q.t, role: 'dau', n: 10, kind: 'click', el: PH_L['g' + q.i], u: 150, v: 27, ripple: .9, lead: .25 }); bigRipple(q.t, PH_L['g' + q.i], 150, 27, 2, 120); });
   job({ t: T1.head, role: 'dau', n: 5, el: PH_L.head });
   job({ t: T1.chips, role: 'dau', n: 6, el: PH_L.rec });
   GRID.forEach((g, i) => job({ t: T1.grid + i * .05, role: i % 2 ? 'dau' : 'all', n: 5, el: PH_L['g' + i] }));
@@ -517,6 +538,7 @@ function heroes() {
   if (HEROES) return HEROES;
   const heart0 = FLYC.find(o => o.heart === 0);
   HEROES = [
+    { H: (PREV[0].t + T1.sel) / 2, pre: (T1.sel - PREV[0].t) / 2 + .2, post: (T1.sel - PREV[0].t) / 2 + .22, set: new Set(GRID.map((g, i) => PH_L['g' + i])), br: t => t < PREV[1].t ? [PH_L['g' + PREV[0].i], PREV[0].t - .2] : t < T1.sel ? [PH_L.g0, PREV[1].t] : [PH_L.g0, T1.sel] },
     { H: (T1.type0 + T1.type1) / 2, pre: (T1.type1 - T1.type0) / 2 + .3, post: (T1.type1 - T1.type0) / 2 + .05, set: new Set([PH_L.msg, AV.dau]), br: t => [PH_L.msg, T1.type0 - .3] },
     { H: SEND, pre: .5, post: 1.75, a: .72, w: .42, set: new Set([PH_L.btn, PLANE, AV.dad, AV.dau, NOTE]), br: t => t < SEND + .15 ? [PH_L.btn, SEND - .5] : t < PLANE1 - .05 ? [PLANE, SEND + .15] : [NOTE, PLANE1 - .05] },
     { H: HEART[0], pre: .55, post: .95, a: .7, w: .4, set: new Set([RCARDS[0], heart0, TILES[0], AV.dad]), br: t => t < HEART[0] + .25 ? [RCARDS[0], HEART[0] - .55] : [TILES[0], HEART[0] + .25] },

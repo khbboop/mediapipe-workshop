@@ -3,7 +3,7 @@ music_base.wav → music.wav"""
 import numpy as np, scipy.io.wavfile as w
 from scipy.signal import butter, lfilter
 sr, d = w.read('music_base.wav'); x = d.astype(np.float64) / 32768
-HITS = [7.5, 11.25, 16.640625, 23.275]
+HITS = [3.75, 7.5, 11.25, 16.640625, 23.275]
 rng = np.random.default_rng(7)
 fx = np.zeros_like(x)
 duck = np.ones(len(x))
@@ -32,8 +32,8 @@ for H in HITS:
     duck *= dk
 # 타이핑: 글자마다 짧은 키 클릭
 MSGN, T0, T1 = 13, 5.7, 6.95
-for k in range(MSGN):
-    tt = T0 + (k + 1) * (T1 - T0) / MSGN
+TAPS = [T0 + (k + 1) * (T1 - T0) / MSGN for k in range(MSGN)] + [4.45, 4.83, 5.2, 5.2]
+for k, tt in enumerate(TAPS):
     m = int(.05 * sr); t = np.arange(m) / sr
     c = lfilter(*butter(2, [2500 / (sr / 2), 7000 / (sr / 2)], 'band'), rng.standard_normal(m)) * np.exp(-t * 140) * .5
     c += np.sin(2 * np.pi * 1900 * t) * np.exp(-t * 90) * .06

@@ -466,7 +466,7 @@ const P = { x: 760, y: 110, w: 400, h: 860 };
 const PH_POS = V(1250, 540, -200), PH_ROT = -.5;
 const PH2_POS = V(1720, 520, 760), PH2_ROT = .55;
 const PHF = frame(PH_POS, PH_ROT, false, P.w, P.h);
-const AV_B = { dau: V(700, 560, 330), dad: V(2000, 650, 60), mom: V(1700, 1080, -620), son: V(1900, 200, 380) };
+const AV_B = { dau: V(700, 560, 330), dad: V(2000, 650, 60), mom: V(1700, 1080, -620), son: V(2050, 220, -150) };
 const PANEL = { x: 760, y: 110, w: 1000, h: 860 };
 const AR_POS = V(2650, 30, 820), AR_ROT = .12;
 const ARF = frame(AR_POS, 0, true, PANEL.w, PANEL.h, AR_ROT);
@@ -479,7 +479,13 @@ const F_SPH = V(2500, 2700, 300);
 
 // ---------- 타이밍 (음악 128BPM에 맞춤) ----------
 const SPH0 = BEAT * 2, AVT0 = [0, 1, 2, 3].map(i => SPH0 + .12 + i * .1);
-const T1 = { phone: S1 + .3, head: S1 + .42, grid: S1 + .5, chips: S1 + .8, msg: S1 + .88, btn: S1 + .95, sel: S1 + 1.25, type0: S1 + 1.95, type1: S1 + 3.2 };
+// 오프닝: 가족이 구 주위를 돌다 → 딸이 폰 속으로 → 구도 폰 속으로 → 구가 터지며 건네기 화면
+const ORB = { r: 500, w: 1.1, tilt: new THREE.Euler(.3, 0, .16) };
+const DIVE_DAU = 2.35, DIVE_DD = .62, DIVE_SPH = 2.85, DIVE_SD = .62, POP = S1;
+const T1 = { phone: 1.75, head: POP + .06, grid: POP + .12, chips: POP + .38, msg: POP + .44, btn: POP + .5, sel: S1 + 1.45, type0: S1 + 1.95, type1: S1 + 3.2 };
+// 곡 고르기: 두 곡을 눌러 미리 들어보고 → '선물'을 체크
+const PREV = [{ t: S1 + .7, i: 2 }, { t: S1 + 1.08, i: 0 }];
+const playingRow = t => { if (t > T1.sel) return 0; let r = -1; for (const q of PREV) if (t >= q.t) r = q.i; return r; };
 const E1 = S1 + 1.35;
 const SEND = S1 + 8 * BEAT;
 const PLANE0 = SEND + .05, PLANE1 = SEND + 1.25;
@@ -520,7 +526,20 @@ const PL = [
 ];
 const PERM0 = [3, 6, 1, 5, 0, 4, 2];
 const PLX = 1190, PLY = 318, PLH = 84;
-const ROUTE = [[240, 840], [240, 640], [640, 640], [640, 440], [1060, 440], [1060, 300], [1500, 300], [1500, 560], [1730, 560]].map(([x, y]) => ({ x, y }));
+// 곡선 길: 경유점을 Catmull-Rom으로 이어 촘촘히 샘플
+const RWP = [[240, 860], [270, 700], [420, 590], [660, 560], [860, 470], [1060, 360], [1290, 310], [1480, 380], [1590, 520], [1740, 570]];
+const ROUTE = []; {
+  const P_ = RWP.map(([x, y]) => ({ x, y })), n = P_.length;
+  for (let i = 0; i < n - 1; i++) {
+    const p0 = P_[Math.max(0, i - 1)], p1 = P_[i], p2 = P_[i + 1], p3 = P_[Math.min(n - 1, i + 2)];
+    for (let k = 0; k < 40; k++) {
+      const u = k / 40, u2 = u * u, u3 = u2 * u;
+      const f = (a, b, c, d) => .5 * (2 * b + (-a + c) * u + (2 * a - 5 * b + 4 * c - d) * u2 + (-a + 3 * b - 3 * c + d) * u3);
+      ROUTE.push({ x: f(p0.x, p1.x, p2.x, p3.x), y: f(p0.y, p1.y, p2.y, p3.y) });
+    }
+  }
+  ROUTE.push(P_[n - 1]);
+}
 const RL = []; { let L = 0; RL.push(0); for (let i = 1; i < ROUTE.length; i++) { L += Math.hypot(ROUTE[i].x - ROUTE[i - 1].x, ROUTE[i].y - ROUTE[i - 1].y); RL.push(L); } }
 function routeAt(s) {
   s = clamp(s); const L = s * RL[RL.length - 1];
@@ -567,9 +586,10 @@ function carWorld(t) { const c = carPose(t); return { p: mapW(c.x, c.y, 40), ang
 // =====================================================================
 //  요소 만들기
 // =====================================================================
-let SPH, AV = {}, PHONE, PH_L = [], RCARDS = [], ARCH, TILES = [], DISPEL, DSEL = {}, ROWEL = [], GIFT, MAPEL, CARBOX, PINEL = [], RPL = [], NOTE, PLANE, FLYC = [], LOGO;
+let SPH, BURSTP, AV = {}, PHONE, PH_L = [], RCARDS = [], ARCH, TILES = [], DISPEL, DSEL = {}, ROWEL = [], GIFT, MAPEL, CARBOX, PINEL = [], RPL = [], NOTE, PLANE, FLYC = [], LOGO;
 let STEMS = [], SHADOWS = {}, LINES = {};
 function phoneFrame(x, y, t, recv) {
+  const home = !recv && t < POP;
   rr(x, y, P.w, P.h, 54); ctx.fillStyle = PAPER; ctx.fill(); ctx.lineWidth = 1.6; ctx.strokeStyle = INK; ctx.stroke();
   rr(x + P.w / 2 - 60, y + 18, 120, 30, 15); ctx.fillStyle = INK; ctx.fill();
   rr(x + P.w / 2 - 70, y + P.h - 22, 140, 6, 3); ctx.fillStyle = '#BDBDB9'; ctx.fill();
@@ -580,9 +600,17 @@ function phoneFrame(x, y, t, recv) {
     ctx.beginPath(); ctx.arc(x + 352, y + 86, 19, 0, 7); ctx.lineWidth = 1.3; ctx.strokeStyle = INK; ctx.stroke();
     ctx.beginPath(); ctx.moveTo(x + 345, y + 91); ctx.quadraticCurveTo(x + 345, y + 77, x + 352, y + 77); ctx.quadraticCurveTo(x + 359, y + 77, x + 359, y + 91); ctx.closePath(); ctx.stroke();
     ctx.beginPath(); ctx.arc(x + 341, y + 71, 4, 0, 7); ctx.fillStyle = INK; ctx.fill();
-    text('우리 가족', x + 200, y + 128, 12, 500, SUB, 'center'); text('202곡', x + 200, y + 150, 22, 500, SUB, 'center');
-    ctx.fillStyle = 'rgba(21,21,21,.10)'; rr(x, y, P.w, P.h, 54); ctx.fill();
-    ctx.save(); ctx.setLineDash([3, 5]); ctx.lineWidth = 1; ctx.strokeStyle = SUB; rr(x + 14, y + 160, 372, 672, 26); ctx.stroke(); ctx.restore();
+    text('우리 가족', x + 200, y + 128, 12, 500, home ? INK : SUB, 'center'); text('202곡', x + 200, y + 150, 22, 500, home ? INK : SUB, 'center');
+    if (home) {
+      // 홈: 가운데 구가 들어올 자리 + 가족 프사 자리
+      ctx.save(); ctx.setLineDash([3, 5]); ctx.lineWidth = 1; ctx.strokeStyle = SUB; ctx.beginPath(); ctx.arc(x + 200, y + 430, 120, 0, 7); ctx.stroke();
+      ctx.beginPath(); ctx.arc(x + 200, y + 430, 178, 0, 7); ctx.stroke(); ctx.restore();
+      RK.forEach((k, i) => { ctx.beginPath(); ctx.arc(x + 110 + i * 60, y + 680, 22, 0, 7); ctx.lineWidth = 1.2; ctx.strokeStyle = SUB; ctx.stroke(); });
+      text('가족에게 노래 건네기', x + 200, y + 770, 17, 600, SUB, 'center');
+    } else {
+      ctx.fillStyle = 'rgba(21,21,21,.10)'; rr(x, y, P.w, P.h, 54); ctx.fill();
+      ctx.save(); ctx.setLineDash([3, 5]); ctx.lineWidth = 1; ctx.strokeStyle = SUB; rr(x + 14, y + 160, 372, 672, 26); ctx.stroke(); ctx.restore();
+    }
   } else { ctx.save(); ctx.setLineDash([3, 5]); ctx.lineWidth = 1; ctx.strokeStyle = SUB; for (let i = 0; i < 3; i++) ctx.strokeRect(x + 24, y + 150 + i * 182, 352, 164); ctx.restore(); }
   if (recv) { text('받은 노래', x + 36, y + 92, 32, 600); avatar('dad', x + P.w - 60, y + 92, 22, 3); mono('SCREEN / KEEP', x + 36, y + 124, 11, SUB); }
 }
@@ -591,15 +619,28 @@ function heartPath() { return new Path2D('M0 8 C-14 -2 -12 -14 -5 -14 C-2 -14 0 
 function build() {
   // ---------------- A: 가족 ----------------
   SPH = makeSphere(); SPH.R = 150; SPH.ta = SPH0;
+  // 구가 터질 때 흩어지는 점
+  {
+    BURSTP = baseEl({ kind: 'burst', w: 2, h: 2, ta: POP - .01, tb: POP + .75, inD: .01, outD: .3, pass: 3, maxS: 1e4, world: false });
+    const r4 = mulberry(5), pos = [];
+    for (let i = 0; i < 900; i++) { const z = r4() * 2 - 1, a = r4() * 6.283, s2 = Math.sqrt(1 - z * z), m = .35 + Math.pow(r4(), .6) * 1.1; pos.push(s2 * Math.cos(a) * m, z * m, s2 * Math.sin(a) * m); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    const pm = new THREE.PointsMaterial({ color: INK, size: 3.2, sizeAttenuation: false, transparent: true });
+    const sh = []; for (let i = 0; i < 70; i++) { const z = r4() * 2 - 1, a = r4() * 6.283, s2 = Math.sqrt(1 - z * z), d = V(s2 * Math.cos(a), z, s2 * Math.sin(a)), m = .5 + r4() * .7; sh.push(d.clone().multiplyScalar(m), d.clone().multiplyScalar(m + .12 + r4() * .15)); }
+    const lm = new THREE.LineBasicMaterial({ color: INK, transparent: true });
+    BURSTP.inner.add(new THREE.Points(g, pm), new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(sh), lm));
+    BURSTP.mats.push(pm, lm); scene.add(BURSTP.grp);
+  }
   RK.forEach((k, i) => { AV[k] = token(k); AV[k].ta = AVT0[i]; });
   LINES.conn = RK.map(() => dashLine(2, 3, 9, .9));
+  LINES.orb = dashLine(121, 5, 9, .5);
   SHADOWS.sph = shadow(); RK.forEach(k => SHADOWS[k] = shadow());
   RK.forEach(k => STEMS.push({ l: dashLine(), get: t => AV[k].grp.visible ? AV[k].grp.position : null }));
   STEMS.push({ l: dashLine(), get: t => SPH.grp.visible ? SPH.grp.position.clone().add(V(0, -SPH.inner.scale.x * SPH.R, 0)) : null });
 
   // ---------------- B: 폰 (건넨다) ----------------
   PHONE = el({ w: P.w, h: P.h, th: 38, r: 54, ox: P.x, oy: P.y, ta: T1.phone, inD: .3,
-    draw: t => phoneFrame(P.x, P.y, t, t > (SPIN0 + SPIN1) / 2), dyn: t => Math.abs(t - (SPIN0 + SPIN1) / 2) < .05 });
+    draw: t => phoneFrame(P.x, P.y, t, t > (SPIN0 + SPIN1) / 2), dyn: t => Math.abs(t - (SPIN0 + SPIN1) / 2) < .05 || Math.abs(t - POP) < .04 });
   PHONE.place = t => {
     const u = eio((t - SPIN0) / (SPIN1 - SPIN0));
     const p = PH_POS.clone().lerp(PH2_POS, u); p.y += Math.sin(u * Math.PI) * 260;
@@ -634,12 +675,24 @@ function build() {
       draw: t => {
         rr(x, y, 352, 54, 8); ctx.fillStyle = '#FBFBF9'; ctx.fill();
         cover(g, x + 10, y + 6, 42);
-        const on = i === 0 && t > T1.sel;
+        const on = i === 0 && t > T1.sel, play = playingRow(t) === i;
+        if (play) { rr(x, y, 352, 54, 8); ctx.fillStyle = '#ECEDE8'; ctx.fill(); rr(x, y, 352, 54, 8); ctx.lineWidth = 2; ctx.strokeStyle = INK; ctx.stroke(); cover(g, x + 10, y + 6, 42); }
         text(SONG[g][0], x + 64, y + 20, 16, 600); text(SONG[g][1], x + 64, y + 39, 12, 500, SUB);
-        if (on) for (let b = 0; b < 3; b++) { const hh = 4 + 7 * Math.abs(Math.sin(t * 8 + b * 1.9)); ctx.fillStyle = INK; ctx.fillRect(x + 64 + ctx.measureText(SONG[g][0]).width + 10 + b * 5, y + 26 - hh, 3, hh); }
+        if (play) {
+          // 미리듣기 진행 막대
+          const st = t > T1.sel ? T1.sel : PREV.filter(q => q.i === i && q.t <= t).pop().t, fr = clamp((t - st) / 2.5);
+          ctx.fillStyle = '#C9CAC5'; ctx.fillRect(x + 64, y + 48, 230, 2.5); ctx.fillStyle = INK; ctx.fillRect(x + 64, y + 48, 230 * fr, 2.5);
+        }
+        if (play) for (let b = 0; b < 3; b++) { const hh = 4 + 7 * Math.abs(Math.sin(t * 8 + b * 1.9)); ctx.fillStyle = INK; ctx.fillRect(x + 64 + ctx.measureText(SONG[g][0]).width + 10 + b * 5, y + 26 - hh, 3, hh); }
         checkMark(x + 330, y + 27, on);
-      }, dyn: t => i === 0 && t > T1.sel - .04 && t < SPIN0 });
-    if (i === 0) { const pl = o.place; o.place = t => { pl(t); o.grp.position.z += 150 * ss((t - T1.sel) / .35); }; }
+      }, dyn: t => (i === 0 || i === 2) && t > PREV[0].t - .04 && t < SPIN0 });
+    { const pl = o.place; o.place = t => {
+      pl(t);
+      // 누른 곡은 살짝 떠오르고, 다음 곡을 누르면 내려앉음 / 고른 곡은 높이 떠오름
+      const q = PREV.find(q => q.i === i), nx = q && PREV[PREV.indexOf(q) + 1];
+      if (q && i !== 0) o.grp.position.z += 60 * ss((t - q.t) / .2) * (nx ? 1 - ss((t - nx.t) / .25) : 1);
+      if (i === 0) o.grp.position.z += 60 * ss((t - PREV[1].t) / .2) + 90 * ss((t - T1.sel) / .35);
+    }; }
     PH_L['g' + i] = o;
   });
   PH_L.sel = PH_L.g0;
@@ -915,12 +968,13 @@ function caretXY(t) {
   mainCtx.font = '500 18px P';
   return { x: P.x + 42 + mainCtx.measureText(MSG.slice(0, n)).width, y: P.y + 704, n };
 }
-// 점 지도
+// 점 지도 (곡선 도로 몇 개)
+const MROADS = [x => 330 + Math.sin(x / 260) * 70 + x * .08, x => 760 - Math.sin(x / 330 + 1) * 90 - x * .05, x => 560 + Math.sin(x / 200 + 2.4) * 40];
 const MDOTS = []; {
   const r2 = mulberry(77);
-  const roadX = [300, 470, 640, 880, 1060, 1300, 1500], roadY = [300, 440, 640, 840];
+  const nearRoad = (x, y) => ROUTE.some((q, i) => i % 3 === 0 && Math.hypot(q.x - x, q.y - y) < 30) || MROADS.some(f => Math.abs(f(x) - y) < 18);
   for (let x = DISP.x + 30; x < DISP.x + DISP.w - 20; x += 24) for (let y = DISP.y + 100; y < DISP.y + DISP.h - 20; y += 24) {
-    if (roadX.some(rx => Math.abs(x - rx) < 20) || roadY.some(ry => Math.abs(y - ry) < 20)) continue;
+    if (nearRoad(x, y)) continue;
     const q = r2();
     MDOTS.push({ x, y, k: q < .04 ? 'ring' : q < .055 ? 'big' : q < .08 ? 'sq' : 'dot', s: r2(), d: (x - DISP.x) / DISP.w * .5 + r2() * .15 });
   }
@@ -935,6 +989,9 @@ function drawMap(t) {
     else { ctx.beginPath(); ctx.arc(m.x, m.y, 3 + m.s * 7, 0, 7); if (m.k === 'big') ctx.fill(); else ctx.stroke(); }
   }
   ctx.globalAlpha = 1;
+  // 곡선 도로 선
+  ctx.lineWidth = 1; ctx.strokeStyle = '#B9BAB6';
+  MROADS.forEach(f => [-11, 11].forEach(o => { ctx.beginPath(); for (let x = DISP.x + 10; x < DISP.x + DISP.w - 10; x += 8) { const y = f(x) + o; if (y < DISP.y + 96 || y > DISP.y + DISP.h - 8) { ctx.moveTo(x + 8, f(x + 8) + o); continue; } ctx.lineTo(x, y); } ctx.stroke(); }));
   for (let k = 0; k < 5; k++) {
     ctx.beginPath();
     for (let i = 0; i <= 40; i++) {
@@ -953,11 +1010,17 @@ function drawMap(t) {
 //  가족 토큰의 여정: 구 주변 → 폰 주변 → 보관함 줄 머리 → 차 좌석 → 지도 위 차 → 마지막 구 주변
 // =====================================================================
 const AVSEG = {};
+// 구 둘레 궤도 (살짝 기울어진 고리)
+function orbitP(i, t, a) {
+  a = a === undefined ? t * ORB.w + i * Math.PI / 2 : a;
+  return V(Math.cos(a) * ORB.r, 0, Math.sin(a) * ORB.r).applyEuler(ORB.tilt).add(A_SPH).add(V(0, bob(t, i, 14), 0));
+}
 function buildAvSeg() {
   RK.forEach((k, i) => {
     const seg = [];
-    seg.push({ t0: 0, d: 0, fn: t => AV_A[k].clone().add(V(0, bob(t, i, 22), 0)), sc: 1 });
-    seg.push({ t0: S1 - .15 + i * .07, d: .95, arc: 260, fn: t => AV_B[k].clone().add(V(0, bob(t, i + 3, 18), 0)), sc: 1 });
+    seg.push({ t0: 0, d: 0, fn: t => orbitP(i, t), sc: 1 });
+    if (k === 'dau') seg.push({ t0: DIVE_DAU, d: DIVE_DD, arc: 260, fn: t => PHONE.wp(200, 430, 30), sc: 0, ease: u => u * u * (3 - 2 * u), scE: u => Math.pow(u, 2.2) });
+    else seg.push({ t0: S1 - .15 + i * .07, d: .95, arc: 260, fn: t => AV_B[k].clone().add(V(0, bob(t, i + 3, 18), 0)), sc: 1 });
     if (k === 'dad') seg.push({ t0: SPIN0, d: 1.0, arc: 200, fn: t => PHONE.wp(P.w + 150, 120, 40).add(V(0, bob(t, 9, 14), 0)), sc: 1 });
     else { const r = ['dau', 'mom', 'son'].indexOf(k); seg.push({ t0: T2.rows - .6 + r * .06, d: 1.0, arc: 300, fn: t => ARCH.wp(-70, tileXY(r, 0).y - PANEL.y + 50, 120 + bob(t, r, 12)), sc: .8 }); }
     const su = SEATS[k][0] * CAR.s, sv = SEATS[k][1] * CAR.s;
@@ -975,16 +1038,22 @@ function avState(k, t) {
   const s = seg[j];
   const scv = (g) => typeof g.sc === 'function' ? g.sc(t) : g.sc;
   if (j === 0 || t >= s.t0 + s.d) return { p: s.fn(t), sc: scv(s) };
-  const u = ss((t - s.t0) / s.d), a = seg[j - 1];
+  const r = clamp((t - s.t0) / s.d), u = (s.ease || ss)(r), a = seg[j - 1];
   const p = a.fn(t).lerp(s.fn(t), u); p.y += Math.sin(u * Math.PI) * (s.arc || 0);
-  return { p, sc: lerp(scv(a), scv(s), u), fly: u };
+  return { p, sc: lerp(scv(a), scv(s), s.scE ? s.scE(r) : u), fly: u };
 }
 // 구의 여정: 가족 공간 → 디스플레이 → 마지막에 하늘로
 function sphState(t) {
   const fl0 = T3.sph - .75, fl1 = T3.sph;
   const atD = () => DISPEL.wp(SPH3.x - DISP.x, SPH3.y - DISP.y, 280 * ex(t, E3 - .4, 1.2) + 40 + bob(t, 4, 9));
-  if (t < fl0) return { p: A_SPH.clone().add(V(0, bob(t, 1, 10), 0)), r: 150 };
-  if (t < fl1) { const u = eio((t - fl0) / (fl1 - fl0)); const p = A_SPH.clone().lerp(atD(), u); p.y += Math.sin(u * Math.PI) * 900; return { p, r: lerp(150, 165, u) }; }
+  const inPh = () => PHONE.wp(200, 430, 125);
+  if (t < DIVE_SPH) return { p: A_SPH.clone().add(V(0, bob(t, 1, 10), 0)), r: 150 };
+  // 폰 속으로 뛰어듦 → 홈 화면 가운데 자리에 앉음 → 부풀었다 터짐
+  if (t < DIVE_SPH + DIVE_SD) { const u = ss((t - DIVE_SPH) / DIVE_SD); const p = A_SPH.clone().lerp(inPh(), u); p.y += Math.sin(u * Math.PI) * 320; return { p, r: lerp(150, 112, u) }; }
+  if (t < POP) return { p: inPh(), r: 112 * (1 + .28 * Math.pow(clamp((t - POP + .3) / .3), 2) + kickEnv(t) * .04) };
+  // 디스플레이 위에서 다시 피어남
+  const g0 = fl1 - .5;
+  if (t < fl1) return { p: atD(), r: t < g0 ? 0 : 165 * back(clamp((t - g0) / .5)) };
   if (t < S5 + .3) return { p: atD(), r: 165 };
   const u = eio((t - S5 - .3) / 1.3); const p = atD().lerp(F_SPH, u); p.y += Math.sin(u * Math.PI) * 300;
   return { p, r: lerp(165, 230, u) };
@@ -1126,18 +1195,19 @@ function cws(t) { const p = V(); for (let k = -4; k <= 4; k++) p.add(carWorld(t 
 function carDir(t) { const d = cws(t + .45).sub(cws(t - .45)); d.y = 0; return d.lengthSq() < 1e-4 ? V(0, 0, -1) : d.normalize(); }
 function chase(t, back, side, up) { const c = cws(t), d = carDir(t), s = V(-d.z, 0, d.x); return c.clone().add(d.clone().multiplyScalar(-back)).add(s.multiplyScalar(side)).add(V(0, up, 0)); }
 function buildCam() {
-  const n = PHF.normal, xa = PHF.xAxis, M = PHF(200, 430, 170), Q = PHF(200, 704, 254), B = PHF(200, 777, 366);
+  const n = PHF.normal, xa = PHF.xAxis, M = PHF(200, 430, 170), O = PHF(200, 430, 100), Lst = PHF(200, 360, 140), Q = PHF(200, 704, 254), B = PHF(200, 777, 366);
   const dn = DPF.normal, dx = DPF.xAxis, G = DPF(300, 657, 363);
   const add = (...vs) => vs.reduce((a, b) => a.clone().add(b), V());
   const mul = (v, s) => v.clone().multiplyScalar(s);
   const mapUp = mul(dn, -1);
   return [
-    { t: 0, p: V(0, 560, 1800), l: V(0, 470, 0), fov: 34 },
-    { t: 1.45, p: V(80, 520, 1380), l: V(0, 480, 0), fov: 34 },
-    { t: 2.55, p: V(-1000, 110, 700), l: V(-40, 560, 0), fov: 52, roll: -10 },
-    { t: 3.35, p: V(-300, 1300, 1500), l: V(600, 560, -100), fov: 46, roll: 4 },
-    { t: 4.45, p: V(250, 1650, 1550), l: PHF(200, 430, 120), fov: 40 },
-    { t: 5.55, p: add(M, mul(xa, -1500), mul(n, 450), V(0, 180, 0)), l: M, fov: 36 },
+    { t: 0, p: V(0, 620, 1900), l: V(0, 470, 0), fov: 34 },
+    { t: 1.3, p: V(-380, 1000, 1500), l: V(0, 470, 0), fov: 40, roll: -4 },
+    { t: 2.3, p: V(-650, 760, 1650), l: V(520, 500, -100), fov: 46, roll: -2 },
+    { t: 3.1, p: add(O, mul(n, 1900), mul(xa, -900), V(0, 320, 0)), l: add(O, mul(xa, -250), V(0, 40, 0)), fov: 42, roll: 3 },
+    { t: 3.8, p: add(O, mul(n, 1150), mul(xa, -120), V(0, 40, 0)), l: O, fov: 38 },
+    { t: 4.7, p: add(Lst, mul(n, 980), mul(xa, 200), V(0, 120, 0)), l: Lst, fov: 31, roll: -2 },
+    { t: 5.4, p: add(Lst, mul(n, 900), mul(xa, -160), V(0, 60, 0)), l: Lst.clone().lerp(Q, .18), fov: 31, roll: 2 },
     { t: 6.15, p: add(Q, mul(n, 1150), mul(xa, 260), V(0, 140, 0)), l: Q, fov: 28 },
     { t: 6.95, p: add(Q, mul(n, 860), mul(xa, 90), V(0, 80, 0)), l: Q, fov: 27 },
     { t: 7.3, p: add(B, mul(n, 1000), mul(xa, -380), V(0, -120, 0)), l: B.clone().add(V(0, 120, 0)), fov: 30, roll: 5 },
@@ -1226,11 +1296,16 @@ function updateWorld(t) {
   }
   // 연결선 / 기둥 / 그림자 / 궤적
   RK.forEach((k, i) => {
-    const u = eo((t - AVT0[i] + .05) / .25), a = clamp((S1 + .35 - t) / .3);
+    const u = eo((t - AVT0[i] + .05) / .25), a = clamp((DIVE_DAU - t) / .35);
     if (t < AVT0[i] - .05 || a <= 0) return setLine(LINES.conn[i], null);
     const s = SPH.grp.position, e = AV[k].grp.position;
     setLine(LINES.conn[i], [s, s.clone().lerp(e, u)], a);
   });
+  {
+    const a = clamp((t - AVT0[0]) / .5) * clamp((DIVE_SPH + .25 - t) / .4);
+    const pts = []; for (let i = 0; i <= 120; i++) pts.push(V(Math.cos(i / 120 * Math.PI * 2) * ORB.r, 0, Math.sin(i / 120 * Math.PI * 2) * ORB.r).applyEuler(ORB.tilt).add(A_SPH));
+    setLine(LINES.orb, a > 0 ? pts : null, a);
+  }
   for (const s of STEMS) { const p = s.get(t); setLine(s.l, p && p.y > 30 ? [p, V(p.x, 0, p.z)] : null, WORLD_DIM); }
   const sp = SPH.grp.position, sr = SPH.inner.scale.x;
   setShadow(SHADOWS.sph, sp, sr * 1.9, sr * 1.9, SPH.grp.visible ? 1 : 0);
@@ -1278,17 +1353,25 @@ function placeAll() {
   SPH.R = 1;
   SPH.place = t => {
     const s = sphState(t);
-    SPH.grp.position.copy(s.p);
+    SPH.grp.position.copy(s.p); if (s.r < 1) SPH.grp.visible = false;
     SPH.inner.scale.multiplyScalar(s.r * (1 + kickEnv(t) * (t > MIX_T && t < S4 ? .06 : .03)));
     SPH.spin.rotation.set(.3, t * .9, 0); SPH.orbit.rotation.set(.35 + Math.sin(t * .7) * .15, t * .5, .25);
     SPH.outline.quaternion.copy(camera.quaternion);
     const w = RK.map(k => t < S3 || t > S5 ? 1 : clamp((t - SEAT_T[k]) / .5) * .85 + .15);
     SPH.stip.forEach((p, i) => p.geometry.setDrawRange(0, Math.floor(650 * w[i])));
   };
+  BURSTP.place = t => {
+    const u = clamp((t - POP) / .75);
+    BURSTP.grp.position.copy(PHONE.wp(200, 430, 125));
+    BURSTP.grp.rotation.set(t * .4, t * .7, 0);
+    BURSTP.inner.scale.setScalar(140 + 1100 * eo(u));
+    BURSTP.alpha *= 1 - u * u;
+  };
   RK.forEach(k => {
     const o = AV[k];
     o.place = t => {
       const s = avState(k, t);
+      if (s.sc < .03) { o.grp.visible = false; return; }
       o.grp.position.copy(s.p);
       const pulse = k === 'dad' && t > PLANE1 && t < PLANE1 + 1 ? 1 + Math.exp(-(t - PLANE1) * 6) * .25 : 1;
       o.inner.scale.multiplyScalar(s.sc * pulse);
@@ -1324,7 +1407,14 @@ function defineJobs() {
   job({ t: T1.phone, role: 'dau', n: 1, kind: 'drag', el: PHONE, lead: .3 });
   job({ t: T1.phone, role: 'all', n: 26, el: PHONE, box: false, ripple: .3 });
   bigRipple(T1.phone, FLOOR, PH_POS.x, PH_POS.z + 80, 3, 700);
-  RK.forEach((k, i) => job({ t: S1 + .1 + i * .07 + .7, role: k, n: 6, kind: 'click', el: AV[k], u: 66, v: 66, ripple: .8 }));
+  RK.forEach((k, i) => { if (k !== 'dau') job({ t: S1 + .1 + i * .07 + .7, role: k, n: 6, kind: 'click', el: AV[k], u: 66, v: 66, ripple: .8 }); });
+  // 딸 → 폰 속으로, 구 → 폰 속으로, 펑
+  job({ t: DIVE_DAU, role: 'dau', n: 12, kind: 'click', el: AV.dau, u: 66, v: 66, ripple: .9, lead: .3 });
+  bigRipple(DIVE_DAU + DIVE_DD, PHONE, 200, 430, 2, 220);
+  job({ t: DIVE_SPH, role: 'all', n: 24, kind: 'click', el: SPH, u: 1, v: 1, ripple: .8, lead: .3 });
+  job({ t: POP - .03, role: 'dau', n: 30, kind: 'click', el: PHONE, u: 200, v: 430, ripple: .9, lead: .3 });
+  bigRipple(POP, PHONE, 200, 430, 5, 650);
+  PREV.forEach(q => { job({ t: q.t, role: 'dau', n: 10, kind: 'click', el: PH_L['g' + q.i], u: 150, v: 27, ripple: .9, lead: .25 }); bigRipple(q.t, PH_L['g' + q.i], 150, 27, 2, 120); });
   job({ t: T1.head, role: 'dau', n: 5, el: PH_L.head });
   job({ t: T1.chips, role: 'dau', n: 6, el: PH_L.rec });
   GRID.forEach((g, i) => job({ t: T1.grid + i * .05, role: i % 2 ? 'dau' : 'all', n: 5, el: PH_L['g' + i] }));
@@ -1633,6 +1723,7 @@ function heroes() {
   if (HEROES) return HEROES;
   const heart0 = FLYC.find(o => o.heart === 0);
   HEROES = [
+    { H: (PREV[0].t + T1.sel) / 2, pre: (T1.sel - PREV[0].t) / 2 + .2, post: (T1.sel - PREV[0].t) / 2 + .22, set: new Set(GRID.map((g, i) => PH_L['g' + i])), br: t => t < PREV[1].t ? [PH_L['g' + PREV[0].i], PREV[0].t - .2] : t < T1.sel ? [PH_L.g0, PREV[1].t] : [PH_L.g0, T1.sel] },
     { H: (T1.type0 + T1.type1) / 2, pre: (T1.type1 - T1.type0) / 2 + .3, post: (T1.type1 - T1.type0) / 2 + .05, set: new Set([PH_L.msg, AV.dau]), br: t => [PH_L.msg, T1.type0 - .3] },
     { H: SEND, pre: .5, post: 1.75, a: .72, w: .42, set: new Set([PH_L.btn, PLANE, AV.dad, AV.dau, NOTE]), br: t => t < SEND + .15 ? [PH_L.btn, SEND - .5] : t < PLANE1 - .05 ? [PLANE, SEND + .15] : [NOTE, PLANE1 - .05] },
     { H: HEART[0], pre: .55, post: .95, a: .7, w: .4, set: new Set([RCARDS[0], heart0, TILES[0], AV.dad]), br: t => t < HEART[0] + .25 ? [RCARDS[0], HEART[0] - .55] : [TILES[0], HEART[0] + .25] },

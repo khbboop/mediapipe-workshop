@@ -80,12 +80,21 @@ function bgSpline(k, t, get) {
   return L(B1, B2, t1, t2);
 }
 let CAMINFO = {};
+function camRunT(K, t) {
+  const n = K.length; let i = 0; while (i < n - 2 && K[i + 1].t <= t) i++;
+  if (K[i].hold || t <= K[0].t || t >= K[n - 1].t) return t;
+  let a = i; while (a > 0 && !K[a - 1].hold) a--;
+  let b = i + 1; while (b < n - 1 && !K[b].hold) b++;
+  const ta = K[a].t, tb = K[b].t, u = clamp((t - ta) / (tb - ta));
+  return ta + (tb - ta) * (.5 - .5 * Math.cos(Math.PI * u));
+}
 function setCamera(t) {
   if (!CAMKEYS) CAMKEYS = buildCam();
-  const p = bgSpline(CAMKEYS, t, (k, tt) => kv(k.p, tt));
-  const l = bgSpline(CAMKEYS, t, (k, tt) => kv(k.l, tt));
-  const f = bgSpline(CAMKEYS, t, k => V(k.fov, k.roll || 0, 0));
-  const up = bgSpline(CAMKEYS, t, k => (k.up || UPY).clone()).normalize();
+  const tq = camRunT(CAMKEYS, t);
+  const p = bgSpline(CAMKEYS, tq, (k, tt) => kv(k.p, t));
+  const l = bgSpline(CAMKEYS, tq, (k, tt) => kv(k.l, t));
+  const f = bgSpline(CAMKEYS, tq, k => V(k.fov, k.roll || 0, 0));
+  const up = bgSpline(CAMKEYS, tq, k => (k.up || UPY).clone()).normalize();
   // 아주 약한 손떨림
   l.x += Math.sin(t * 1.9) * 4; l.y += Math.cos(t * 1.4) * 4;
   camera.position.copy(p); camera.fov = f.x; camera.updateProjectionMatrix();
@@ -207,9 +216,9 @@ function placeAll() {
       o.inner.scale.multiplyScalar(s.sc);
       // 아빠: 비행기를 받는 순간 꾹 눌렸다가 통통 튀어 오름
       if (k === 'dad' && t > REACT && t < REACT + 1.4) {
-        const e = t - REACT, w = Math.exp(-e * 4.2) * Math.sin(e * 21);
+        const e = t - REACT, w = Math.sin(clamp(e / 1.2) * Math.PI) * .5;
         o.inner.scale.multiply(V(1 - .22 * w, 1 + .3 * w, 1));
-        o.grp.position.y += 110 * s.sc * Math.exp(-e * 3.5) * Math.abs(Math.sin(e * 8.5));
+        o.grp.position.y += 110 * s.sc * Math.sin(clamp(e / 1.2) * Math.PI);
       }
       faceCam(o, .82);
       if (s.fly !== undefined) o.grp.rotateZ(Math.sin(s.fly * Math.PI) * .6);
@@ -391,7 +400,7 @@ function stepTo(f) {
       const t = tw((fBase - 1) / FPS + (s + 1) * dt);
       setCamera(t); updateWorld(t);
       for (const c of CUR) {
-        const tg = cursorTarget(c, t), k = tg.k, d = 2 * Math.sqrt(k) * .78;
+        const tg = cursorTarget(c, t), k = tg.k, d = 2 * Math.sqrt(k) * 1.0;   // 넘치지 않고 부드럽게 도착
         c.vx += ((tg.x - c.x) * k - c.vx * d) * dt; c.vy += ((tg.y - c.y) * k - c.vy * d) * dt;
         const sp = Math.hypot(c.vx, c.vy), mx = 5200; if (sp > mx) { c.vx *= mx / sp; c.vy *= mx / sp; }
         c.x += c.vx * dt; c.y += c.vy * dt;
@@ -557,6 +566,7 @@ function heroes() {
 // 실제 시간 → 이야기 시간 (결정적 순간 H에서 속도 1-a, 앞뒤로 조금 빨라져 정확히 따라잡음)
 const HERO_T = [];
 function tw(t) {
+  return t;   // 속도 요동 없이: 모든 움직임은 자체 이즈 인-아웃으로
   if (!HERO_T.length) [SEND, SAVE, REC_T, MIX_T, PIN_T].forEach((H, i) => HERO_T.push({ H, a: [.72, .72, .7, .72, .7][i], w: [.42, .42, .4, .45, .42][i] }));
   let o = t; for (const h of HERO_T) { const x = (t - h.H) / h.w; o -= h.a * (t - h.H) * Math.exp(-x * x); } return o;
 }

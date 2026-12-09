@@ -284,7 +284,7 @@ function build() {
       ctx.font = '500 18px P'; let xx = P.x + 42;
       for (let j = 0; j < n; j++) {
         const ch = MSG[j], w = ctx.measureText(ch).width, age = t - charT(j);
-        const s = 1 + .55 * Math.exp(-age * 16), yo = -6 * Math.exp(-age * 18);
+        const s = 1 + .45 * Math.sin(Math.PI * clamp(age / .22)), yo = -6 * Math.sin(Math.PI * clamp(age / .22));
         ctx.save(); ctx.translate(xx + w / 2, P.y + 705 + yo); ctx.scale(s, s); text(ch, 0, 0, 18, 500, INK, 'center'); ctx.restore();
         xx += w;
       }
@@ -339,7 +339,7 @@ function build() {
       text('나와 아빠', x + 168, y + 42, 19, 600);
       rr(x + 308, y + 16, 40, 40, 12); ctx.lineWidth = 1.2; ctx.strokeStyle = INK; ctx.stroke(); ctx.strokeRect(x + 318, y + 27, 20, 18); ctx.beginPath(); ctx.moveTo(x + 318, y + 33); ctx.lineTo(x + 338, y + 33); ctx.stroke();
       // 함께 좋아한 · 주고받은 · 남긴 자리
-      const n = t > REC_T ? 9 : 8, pinOn = t > PIN_T, pop = pinOn ? 1 + .6 * Math.exp(-(t - PIN_T) * 7) : t > REC_T ? 1 + .6 * Math.exp(-(t - REC_T) * 7) : 1;
+      const n = t > REC_T ? 9 : 8, pinOn = t > PIN_T, pop = t > REC_T ? 1 + .4 * Math.sin(Math.PI * clamp((t - REC_T) / .5)) : 1;
       [['like', String(n)], ['pass', '54'], ['pin', pinOn ? '6' : '5']].forEach(([k, v], i) => {
         const px = x + i * 118, py = y + 96, on = pinOn ? k === 'pin' : k === 'like';
         rr(px, py, 110, 48, 24); ctx.fillStyle = on ? INK : '#FBFBF9'; ctx.fill(); ctx.lineWidth = 1.2; ctx.strokeStyle = on ? INK : '#C9CAC5'; ctx.stroke();
@@ -368,7 +368,7 @@ function build() {
   });
   REC.new = rch({ x: DROW.x, y: DROW.y0, w: 352, h: DROW.h }, 150, 9, { ta: REC_T - .01, tb: DRIVE0 + .1, outD: .2, inD: .22, th: 14,
     draw: t => duoRow(DUO_NEW, DROW.x, DROW.y0, true) });
-  { const pl = REC.new.place; REC.new.place = t => { pl(t); REC.new.grp.position.z += 140 * Math.exp(-Math.max(0, t - REC_T) * 3.2); }; }
+  { const pl = REC.new.place; REC.new.place = t => { pl(t); REC.new.grp.position.z += 140 * (1 - eio((t - REC_T) / .8)); }; }
   // '남긴 자리': 노래가 남은 길 (맨 위가 오늘 아빠의 출근길)
   const placeRow = (d, x, y, hl) => {
     const w = 352;
@@ -426,9 +426,9 @@ function build() {
         OLD.forEach(o => { const q = o.s !== undefined ? mr(o.s) : [o.x, o.y]; pin(q[0], q[1], o.song, false); });
         // 새 핀: 아빠의 출근길
         if (t > PIN_T - .05) {
-          const e = t - PIN_T, drop = Math.max(0, 1 - e / .22), b = e > .22 ? Math.exp(-(e - .22) * 7) * Math.abs(Math.sin((e - .22) * 20)) * 14 : 0;
-          pin(PP[0], PP[1] - drop * 160 - b, 'seonmul', true, back(clamp(e / .25)) );
-          const ca = clamp((e - .2) / .25);
+          const e = t - PIN_T, drop = 1 - eio(e / .5), b = 0;
+          pin(PP[0], PP[1] - drop * 160 - b, 'seonmul', true, eio(e / .45));
+          const ca = eio((e - .3) / .45);
           if (ca > 0) { ctx.save(); ctx.globalAlpha = ca; ctx.translate(0, (1 - ca) * 14);
             card(CX, CY, CW, CH, 14, '#FFFFFF', false); ctx.lineWidth = 2; ctx.strokeStyle = INK; rr(CX, CY, CW, CH, 14); ctx.stroke();
             cover('seonmul', CX + 12, CY + 12, 60, 8, null, false);
@@ -517,9 +517,9 @@ function build() {
           P.mats.forEach(m => { m.fk = a; m.depthWrite = a > .95; });
           P.g.visible = a > .01;
           const on = k === 'dad' ? clamp((t - PLAY0) / .5) : clamp((t - ALL4) / .5);
-          const ph = ((t - PLAY0) / BEAT + i * .13) % 1, nod = Math.pow(Math.max(0, Math.cos(ph * Math.PI * 2)), 3);
+          const ph = ((t - PLAY0) / BEAT + i * .13) % 1, nod = .5 - .5 * Math.cos(ph * Math.PI * 2);
           let rz = -.16 * nod * on * (k === 'dad' || t > MIX_T ? 1 : .6), y = 0;
-          if (k === 'dad' && t > REACT && t < REACT + 1.5) { const e = t - REACT, w = Math.exp(-e * 3) * Math.abs(Math.sin(e * 10)); rz -= .35 * w; y += 1.6 * w; }
+          if (k === 'dad' && t > REACT && t < REACT + 1.6) { const e = t - REACT, w = Math.pow(Math.sin(e / 1.6 * Math.PI * 3), 2) * Math.sin(e / 1.6 * Math.PI); rz -= .32 * w; y += 1.2 * w; }
           P.head.rotation.z = rz; P.g.position.y = 42.4 + y * .86;
         });
       };
@@ -541,8 +541,12 @@ function build() {
       CARBOX.wheels.forEach(w => w.rotation.z = -Math.max(0, t - DRIVE0) * 16);
       CARBOX.body.position.y = t > DRIVE0 ? Math.sin(t * 23) * .6 : 0;
       CARBOX.shadowMesh.visible = false;
-      const I = CARBOX.inside(t);
-      for (const m of CARBOX.shell) { m.fk = m.isLineBasicMaterial ? 1 - .55 * I : 1 - .9 * I; m.transparent = m.fk < .999 || !!m.isGlass; m.depthWrite = m.fk > .95 && !m.isGlass; }
+      // 투명해지는 정도는 시간 대신 카메라가 차에 얼마나 가까운지로 (카메라 이즈와 항상 맞음)
+      CARBOX.grp.updateMatrixWorld(true);
+      const cq = CARBOX.root.worldToLocal(camera.position.clone());
+      const dd = Math.hypot(Math.max(Math.abs(cq.x) - 89, 0), Math.max(cq.y - 64, 0, -cq.y), Math.max(Math.abs(cq.z) - 38, 0));
+      const I = t > DRIVE0 ? 0 : 1 - ss(dd / 170);
+      for (const m of CARBOX.shell) { m.fk = m.isLineBasicMaterial ? 1 - .6 * I : 1 - .95 * I; m.transparent = m.fk < .999 || !!m.isGlass; m.depthWrite = m.fk > .95 && !m.isGlass; }
       for (const m of CARBOX.intMats) { m.fk = 1; m.depthWrite = true; }
       CARBOX.people(t);
     };
@@ -579,7 +583,7 @@ function build() {
     const dch = (rect, base, seed, extra) => {
       const o = el(Object.assign({ parent: CDS.base, w: rect.w, h: rect.h, ox: rect.x, oy: rect.y, th: 10, r: 14, pass: 3 }, extra));
       o.cu = rect.x + rect.w / 2; o.cv0 = rect.y + rect.h / 2;
-      o.place = t => atUI(o, o.cu, o.cv0, o.th + 1 + base * (1 - Math.exp(-Math.max(0, t - o.ta) * 4)) + bob(t, seed, 5) * clamp(t - o.ta));
+      o.place = t => atUI(o, o.cu, o.cv0, o.th + 1 + base * eio((t - o.ta) / .8) + bob(t, seed, 5) * clamp(t - o.ta));
       return o;
     };
     // 탑승자 인식 화면 (아빠) / (가족 넷)
@@ -633,7 +637,7 @@ function build() {
       draw: t => {
         const on = t > SAVE, cx = SAVEB_R.x + 48, cy = SAVEB_R.y + 48;
         ctx.beginPath(); ctx.arc(cx, cy, 47, 0, 7); ctx.fillStyle = on ? INK : '#fff'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = INK; ctx.stroke();
-        const p = on ? 1 + .4 * Math.exp(-(t - SAVE) * 7) : 1; ctx.save(); ctx.translate(cx, on ? cy - 6 : cy); ctx.scale(p, p); ctx.lineWidth = 3; ctx.strokeStyle = on ? '#fff' : INK;
+        const p = on ? 1 + .3 * Math.sin(Math.PI * clamp((t - SAVE) / .4)) : 1; ctx.save(); ctx.translate(cx, on ? cy - 6 : cy); ctx.scale(p, p); ctx.lineWidth = 3; ctx.strokeStyle = on ? '#fff' : INK;
         ctx.beginPath(); ctx.arc(-9, 0, 16, 0, 7); ctx.stroke(); ctx.beginPath(); ctx.arc(9, 0, 16, 0, 7); ctx.stroke(); ctx.restore();
         if (on) text('담음', cx, cy + 30, 13, 700, '#fff', 'center');
       }, dyn: t => Math.abs(t - SAVE) < .04 || (t > SAVE && t < SAVE + .6) });

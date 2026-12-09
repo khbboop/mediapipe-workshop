@@ -47,10 +47,10 @@ function mono(s, x, y, size = 13, color = INK, align = 'left', weight = 400) {
 // =====================================================================
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
 const lerp = (a, b, t) => a + (b - a) * t;
-const eo = t => 1 - Math.pow(1 - clamp(t), 3);
+const eo = t => { t = clamp(t); return .5 - .5 * Math.cos(Math.PI * t); };   // 모든 움직임: 이즈 인-아웃
 const ei = t => Math.pow(clamp(t), 3);
 const eio = t => { t = clamp(t); return t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; };
-const back = t => { t = clamp(t); const c1 = 2.2, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); };
+const back = t => { t = clamp(t); return t * t * t * (t * (t * 6 - 15) + 10); };   // 튕김 없이 부드럽게
 function mulberry(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 const rnd = mulberry(20261208);
 const R = (a, b) => a + (b - a) * rnd();
@@ -741,7 +741,7 @@ function build() {
       ctx.font = '500 18px P'; let xx = P.x + 42;
       for (let j = 0; j < n; j++) {
         const ch = MSG[j], w = ctx.measureText(ch).width, age = t - charT(j);
-        const s = 1 + .55 * Math.exp(-age * 16), yo = -6 * Math.exp(-age * 18);
+        const s = 1 + .45 * Math.sin(Math.PI * clamp(age / .22)), yo = -6 * Math.sin(Math.PI * clamp(age / .22));
         ctx.save(); ctx.translate(xx + w / 2, P.y + 705 + yo); ctx.scale(s, s); text(ch, 0, 0, 18, 500, INK, 'center'); ctx.restore();
         xx += w;
       }
@@ -796,7 +796,7 @@ function build() {
       text('나와 아빠', x + 168, y + 42, 19, 600);
       rr(x + 308, y + 16, 40, 40, 12); ctx.lineWidth = 1.2; ctx.strokeStyle = INK; ctx.stroke(); ctx.strokeRect(x + 318, y + 27, 20, 18); ctx.beginPath(); ctx.moveTo(x + 318, y + 33); ctx.lineTo(x + 338, y + 33); ctx.stroke();
       // 함께 좋아한 · 주고받은 · 남긴 자리
-      const n = t > REC_T ? 9 : 8, pinOn = t > PIN_T, pop = pinOn ? 1 + .6 * Math.exp(-(t - PIN_T) * 7) : t > REC_T ? 1 + .6 * Math.exp(-(t - REC_T) * 7) : 1;
+      const n = t > REC_T ? 9 : 8, pinOn = t > PIN_T, pop = t > REC_T ? 1 + .4 * Math.sin(Math.PI * clamp((t - REC_T) / .5)) : 1;
       [['like', String(n)], ['pass', '54'], ['pin', pinOn ? '6' : '5']].forEach(([k, v], i) => {
         const px = x + i * 118, py = y + 96, on = pinOn ? k === 'pin' : k === 'like';
         rr(px, py, 110, 48, 24); ctx.fillStyle = on ? INK : '#FBFBF9'; ctx.fill(); ctx.lineWidth = 1.2; ctx.strokeStyle = on ? INK : '#C9CAC5'; ctx.stroke();
@@ -825,7 +825,7 @@ function build() {
   });
   REC.new = rch({ x: DROW.x, y: DROW.y0, w: 352, h: DROW.h }, 150, 9, { ta: REC_T - .01, tb: DRIVE0 + .1, outD: .2, inD: .22, th: 14,
     draw: t => duoRow(DUO_NEW, DROW.x, DROW.y0, true) });
-  { const pl = REC.new.place; REC.new.place = t => { pl(t); REC.new.grp.position.z += 140 * Math.exp(-Math.max(0, t - REC_T) * 3.2); }; }
+  { const pl = REC.new.place; REC.new.place = t => { pl(t); REC.new.grp.position.z += 140 * (1 - eio((t - REC_T) / .8)); }; }
   // '남긴 자리': 노래가 남은 길 (맨 위가 오늘 아빠의 출근길)
   const placeRow = (d, x, y, hl) => {
     const w = 352;
@@ -883,9 +883,9 @@ function build() {
         OLD.forEach(o => { const q = o.s !== undefined ? mr(o.s) : [o.x, o.y]; pin(q[0], q[1], o.song, false); });
         // 새 핀: 아빠의 출근길
         if (t > PIN_T - .05) {
-          const e = t - PIN_T, drop = Math.max(0, 1 - e / .22), b = e > .22 ? Math.exp(-(e - .22) * 7) * Math.abs(Math.sin((e - .22) * 20)) * 14 : 0;
-          pin(PP[0], PP[1] - drop * 160 - b, 'seonmul', true, back(clamp(e / .25)) );
-          const ca = clamp((e - .2) / .25);
+          const e = t - PIN_T, drop = 1 - eio(e / .5), b = 0;
+          pin(PP[0], PP[1] - drop * 160 - b, 'seonmul', true, eio(e / .45));
+          const ca = eio((e - .3) / .45);
           if (ca > 0) { ctx.save(); ctx.globalAlpha = ca; ctx.translate(0, (1 - ca) * 14);
             card(CX, CY, CW, CH, 14, '#FFFFFF', false); ctx.lineWidth = 2; ctx.strokeStyle = INK; rr(CX, CY, CW, CH, 14); ctx.stroke();
             cover('seonmul', CX + 12, CY + 12, 60, 8, null, false);
@@ -974,9 +974,9 @@ function build() {
           P.mats.forEach(m => { m.fk = a; m.depthWrite = a > .95; });
           P.g.visible = a > .01;
           const on = k === 'dad' ? clamp((t - PLAY0) / .5) : clamp((t - ALL4) / .5);
-          const ph = ((t - PLAY0) / BEAT + i * .13) % 1, nod = Math.pow(Math.max(0, Math.cos(ph * Math.PI * 2)), 3);
+          const ph = ((t - PLAY0) / BEAT + i * .13) % 1, nod = .5 - .5 * Math.cos(ph * Math.PI * 2);
           let rz = -.16 * nod * on * (k === 'dad' || t > MIX_T ? 1 : .6), y = 0;
-          if (k === 'dad' && t > REACT && t < REACT + 1.5) { const e = t - REACT, w = Math.exp(-e * 3) * Math.abs(Math.sin(e * 10)); rz -= .35 * w; y += 1.6 * w; }
+          if (k === 'dad' && t > REACT && t < REACT + 1.6) { const e = t - REACT, w = Math.pow(Math.sin(e / 1.6 * Math.PI * 3), 2) * Math.sin(e / 1.6 * Math.PI); rz -= .32 * w; y += 1.2 * w; }
           P.head.rotation.z = rz; P.g.position.y = 42.4 + y * .86;
         });
       };
@@ -998,8 +998,12 @@ function build() {
       CARBOX.wheels.forEach(w => w.rotation.z = -Math.max(0, t - DRIVE0) * 16);
       CARBOX.body.position.y = t > DRIVE0 ? Math.sin(t * 23) * .6 : 0;
       CARBOX.shadowMesh.visible = false;
-      const I = CARBOX.inside(t);
-      for (const m of CARBOX.shell) { m.fk = m.isLineBasicMaterial ? 1 - .55 * I : 1 - .9 * I; m.transparent = m.fk < .999 || !!m.isGlass; m.depthWrite = m.fk > .95 && !m.isGlass; }
+      // 투명해지는 정도는 시간 대신 카메라가 차에 얼마나 가까운지로 (카메라 이즈와 항상 맞음)
+      CARBOX.grp.updateMatrixWorld(true);
+      const cq = CARBOX.root.worldToLocal(camera.position.clone());
+      const dd = Math.hypot(Math.max(Math.abs(cq.x) - 89, 0), Math.max(cq.y - 64, 0, -cq.y), Math.max(Math.abs(cq.z) - 38, 0));
+      const I = t > DRIVE0 ? 0 : 1 - ss(dd / 170);
+      for (const m of CARBOX.shell) { m.fk = m.isLineBasicMaterial ? 1 - .6 * I : 1 - .95 * I; m.transparent = m.fk < .999 || !!m.isGlass; m.depthWrite = m.fk > .95 && !m.isGlass; }
       for (const m of CARBOX.intMats) { m.fk = 1; m.depthWrite = true; }
       CARBOX.people(t);
     };
@@ -1036,7 +1040,7 @@ function build() {
     const dch = (rect, base, seed, extra) => {
       const o = el(Object.assign({ parent: CDS.base, w: rect.w, h: rect.h, ox: rect.x, oy: rect.y, th: 10, r: 14, pass: 3 }, extra));
       o.cu = rect.x + rect.w / 2; o.cv0 = rect.y + rect.h / 2;
-      o.place = t => atUI(o, o.cu, o.cv0, o.th + 1 + base * (1 - Math.exp(-Math.max(0, t - o.ta) * 4)) + bob(t, seed, 5) * clamp(t - o.ta));
+      o.place = t => atUI(o, o.cu, o.cv0, o.th + 1 + base * eio((t - o.ta) / .8) + bob(t, seed, 5) * clamp(t - o.ta));
       return o;
     };
     // 탑승자 인식 화면 (아빠) / (가족 넷)
@@ -1090,7 +1094,7 @@ function build() {
       draw: t => {
         const on = t > SAVE, cx = SAVEB_R.x + 48, cy = SAVEB_R.y + 48;
         ctx.beginPath(); ctx.arc(cx, cy, 47, 0, 7); ctx.fillStyle = on ? INK : '#fff'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = INK; ctx.stroke();
-        const p = on ? 1 + .4 * Math.exp(-(t - SAVE) * 7) : 1; ctx.save(); ctx.translate(cx, on ? cy - 6 : cy); ctx.scale(p, p); ctx.lineWidth = 3; ctx.strokeStyle = on ? '#fff' : INK;
+        const p = on ? 1 + .3 * Math.sin(Math.PI * clamp((t - SAVE) / .4)) : 1; ctx.save(); ctx.translate(cx, on ? cy - 6 : cy); ctx.scale(p, p); ctx.lineWidth = 3; ctx.strokeStyle = on ? '#fff' : INK;
         ctx.beginPath(); ctx.arc(-9, 0, 16, 0, 7); ctx.stroke(); ctx.beginPath(); ctx.arc(9, 0, 16, 0, 7); ctx.stroke(); ctx.restore();
         if (on) text('담음', cx, cy + 30, 13, 700, '#fff', 'center');
       }, dyn: t => Math.abs(t - SAVE) < .04 || (t > SAVE && t < SAVE + .6) });
@@ -1465,12 +1469,21 @@ function bgSpline(k, t, get) {
   return L(B1, B2, t1, t2);
 }
 let CAMINFO = {};
+function camRunT(K, t) {
+  const n = K.length; let i = 0; while (i < n - 2 && K[i + 1].t <= t) i++;
+  if (K[i].hold || t <= K[0].t || t >= K[n - 1].t) return t;
+  let a = i; while (a > 0 && !K[a - 1].hold) a--;
+  let b = i + 1; while (b < n - 1 && !K[b].hold) b++;
+  const ta = K[a].t, tb = K[b].t, u = clamp((t - ta) / (tb - ta));
+  return ta + (tb - ta) * (.5 - .5 * Math.cos(Math.PI * u));
+}
 function setCamera(t) {
   if (!CAMKEYS) CAMKEYS = buildCam();
-  const p = bgSpline(CAMKEYS, t, (k, tt) => kv(k.p, tt));
-  const l = bgSpline(CAMKEYS, t, (k, tt) => kv(k.l, tt));
-  const f = bgSpline(CAMKEYS, t, k => V(k.fov, k.roll || 0, 0));
-  const up = bgSpline(CAMKEYS, t, k => (k.up || UPY).clone()).normalize();
+  const tq = camRunT(CAMKEYS, t);
+  const p = bgSpline(CAMKEYS, tq, (k, tt) => kv(k.p, t));
+  const l = bgSpline(CAMKEYS, tq, (k, tt) => kv(k.l, t));
+  const f = bgSpline(CAMKEYS, tq, k => V(k.fov, k.roll || 0, 0));
+  const up = bgSpline(CAMKEYS, tq, k => (k.up || UPY).clone()).normalize();
   // 아주 약한 손떨림
   l.x += Math.sin(t * 1.9) * 4; l.y += Math.cos(t * 1.4) * 4;
   camera.position.copy(p); camera.fov = f.x; camera.updateProjectionMatrix();
@@ -1592,9 +1605,9 @@ function placeAll() {
       o.inner.scale.multiplyScalar(s.sc);
       // 아빠: 비행기를 받는 순간 꾹 눌렸다가 통통 튀어 오름
       if (k === 'dad' && t > REACT && t < REACT + 1.4) {
-        const e = t - REACT, w = Math.exp(-e * 4.2) * Math.sin(e * 21);
+        const e = t - REACT, w = Math.sin(clamp(e / 1.2) * Math.PI) * .5;
         o.inner.scale.multiply(V(1 - .22 * w, 1 + .3 * w, 1));
-        o.grp.position.y += 110 * s.sc * Math.exp(-e * 3.5) * Math.abs(Math.sin(e * 8.5));
+        o.grp.position.y += 110 * s.sc * Math.sin(clamp(e / 1.2) * Math.PI);
       }
       faceCam(o, .82);
       if (s.fly !== undefined) o.grp.rotateZ(Math.sin(s.fly * Math.PI) * .6);
@@ -1776,7 +1789,7 @@ function stepTo(f) {
       const t = tw((fBase - 1) / FPS + (s + 1) * dt);
       setCamera(t); updateWorld(t);
       for (const c of CUR) {
-        const tg = cursorTarget(c, t), k = tg.k, d = 2 * Math.sqrt(k) * .78;
+        const tg = cursorTarget(c, t), k = tg.k, d = 2 * Math.sqrt(k) * 1.0;   // 넘치지 않고 부드럽게 도착
         c.vx += ((tg.x - c.x) * k - c.vx * d) * dt; c.vy += ((tg.y - c.y) * k - c.vy * d) * dt;
         const sp = Math.hypot(c.vx, c.vy), mx = 5200; if (sp > mx) { c.vx *= mx / sp; c.vy *= mx / sp; }
         c.x += c.vx * dt; c.y += c.vy * dt;
@@ -1942,6 +1955,7 @@ function heroes() {
 // 실제 시간 → 이야기 시간 (결정적 순간 H에서 속도 1-a, 앞뒤로 조금 빨라져 정확히 따라잡음)
 const HERO_T = [];
 function tw(t) {
+  return t;   // 속도 요동 없이: 모든 움직임은 자체 이즈 인-아웃으로
   if (!HERO_T.length) [SEND, SAVE, REC_T, MIX_T, PIN_T].forEach((H, i) => HERO_T.push({ H, a: [.72, .72, .7, .72, .7][i], w: [.42, .42, .4, .45, .42][i] }));
   let o = t; for (const h of HERO_T) { const x = (t - h.H) / h.w; o -= h.a * (t - h.H) * Math.exp(-x * x); } return o;
 }

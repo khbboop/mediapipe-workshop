@@ -3,7 +3,7 @@ music_base.wav → music.wav"""
 import numpy as np, scipy.io.wavfile as w
 from scipy.signal import butter, lfilter
 sr, d = w.read('music_base.wav'); x = d.astype(np.float64) / 32768
-HITS = [3.75, 7.5, 15.0, 18.75, 26.25, 32.575]  # 다이브·건넴·담음·기록+1·조합·출근길 핀
+HITS = [3.75, 7.5, 15.0, 18.75, 26.25, 30.0, 30.9375]  # 다이브·건넴·담음·기록+1·조합·차가 폰 속으로·남긴 자리
 rng = np.random.default_rng(7)
 fx = np.zeros_like(x)
 duck = np.ones(len(x))

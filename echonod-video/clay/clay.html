@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<style>
+@font-face { font-family: P; src: url(../assets/P600.woff2); font-weight: 600; }
+@font-face { font-family: P; src: url(../assets/P500.woff2); font-weight: 500; }
+html, body { margin: 0; background: #F05A6B; overflow: hidden; }
+canvas { display: block; }
+</style>
+<script type="importmap">{ "imports": { "three": "../node_modules/three/build/three.module.js", "three/addons/": "../node_modules/three/examples/jsm/" } }</script>
+</head><body>
+<script type="module">
+// ECHO NOD — 차 안 장면 하나 (말랑한 점토 피규어 그림체)
+import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+
+const W = 1920, H = 1080;
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(window.devicePixelRatio); renderer.setSize(W, H);
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+{ // 배경: 산호색 그라디언트
+  const c = document.createElement('canvas'); c.width = 16; c.height = 512; const g = c.getContext('2d');
+  const gr = g.createLinearGradient(0, 0, 0, 512); gr.addColorStop(0, '#F7768A'); gr.addColorStop(.6, '#EF4E63'); gr.addColorStop(1, '#E44259');
+  g.fillStyle = gr; g.fillRect(0, 0, 16, 512); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; scene.background = t;
+}
+const camera = new THREE.PerspectiveCamera(31, W / H, 1, 5000);
+camera.position.set(30, 250, 440); camera.lookAt(-10, 152, 20);
+
+// 조명: 부드러운 키 + 하늘빛 채움 + 림
+scene.add(new THREE.HemisphereLight('#FFF4EE', '#F06A7A', 1.25));
+const key = new THREE.DirectionalLight('#FFF6EE', 2.6); key.position.set(-160, 320, 260); key.castShadow = true;
+key.shadow.mapSize.set(2048, 2048); key.shadow.radius = 9; key.shadow.blurSamples = 20; key.shadow.bias = -.0006; key.shadow.normalBias = .6;
+Object.assign(key.shadow.camera, { left: -260, right: 260, top: 260, bottom: -120, near: 10, far: 900 }); scene.add(key);
+const rim = new THREE.DirectionalLight('#FFD9DE', 1.4); rim.position.set(220, 180, -200); scene.add(rim);
+
+const M = (c, r = .78, extra = {}) => new THREE.MeshStandardMaterial(Object.assign({ color: c, roughness: r, metalness: 0 }, extra));
+const mesh = (g, m, x = 0, y = 0, z = 0, p = scene) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; p.add(o); return o; };
+const rbox = (w, h, d, r) => new RoundedBoxGeometry(w, h, d, 6, r);
+
+// 팔레트 (참고 그림: 산호 빨강 · 크림 화이트 · 진한 머리색)
+const CORAL = M('#EF4F62', .82), CREAM = M('#F7F1EA', .8), CREAM2 = M('#ECE4DA', .85), DARK = M('#3A3335', .7), SKIN = M('#F4C9AA', .72), HAIR = M('#3B3434', .62),
+  WHITE = M('#FBFAF7', .9), SOFT = M('#F9B9C2', .8);
+
+// ---------------- 차 실내 (말랑한 디오라마) ----------------
+const car = new THREE.Group(); scene.add(car);
+mesh(rbox(330, 14, 230, 7), CREAM2, -40, 12, -10, car);                           // 바닥
+const dash = mesh(rbox(300, 46, 60, 20), CREAM, -45, 80, 62, car);                  // 대시보드
+mesh(rbox(296, 14, 40, 7), CORAL, -45, 106, 56, car);                                // 대시 위 띠
+mesh(rbox(20, 70, 200, 10), CREAM, 112, 70, -10, car);                               // 운전석 문 (오른쪽)
+mesh(rbox(18, 22, 120, 9), CORAL, 112, 108, -20, car);                               // 문 손잡이 띠
+// 앞유리 틀 (둥근 아치)
+
+{ const a = mesh(new THREE.TorusGeometry(176, 8, 24, 80, Math.PI), CREAM, -40, 98, 96, car); a.scale.set(1, .78, 1);
+  [-1, 1].forEach(s => { const m = mesh(rbox(30, 20, 10, 5), CREAM, -40 + s * 200, 112, 90, car); m.rotation.y = s * .25; mesh(rbox(26, 16, 2, 1.5), M('#BFD6E4', .25), -40 + s * 200 + s * .5, 112, 95.5, car).rotation.y = s * .25; }); }
+// 좌석 (산호색, 흰 테두리 쿠션)
+const seat = (x, z) => {
+  const g = new THREE.Group(); g.position.set(x, 0, z); car.add(g);
+  mesh(rbox(64, 18, 62, 9), CORAL, 0, 32, 0, g);
+  const back = mesh(rbox(64, 84, 18, 9), CORAL, 0, 78, -32, g); back.rotation.x = -.12;
+  mesh(rbox(40, 18, 14, 7), CORAL, 0, 128, -38, g);                                  // 머리받이
+  mesh(rbox(66, 6, 64, 3), WHITE, 0, 42, 0, g).scale.set(1, 1, 1);                   // 쿠션 테두리
+  return g;
+};
+seat(52, -6); seat(-78, -6);
+// 핸들
+const wheel = new THREE.Group(); wheel.position.set(52, 104, 44); wheel.rotation.set(-1.05, 0, 0); car.add(wheel);
+mesh(new THREE.TorusGeometry(26, 4.6, 24, 64), DARK, 0, 0, 0, wheel);
+mesh(new THREE.CylinderGeometry(8, 8, 6, 32), CORAL, 0, 0, 0, wheel).rotation.x = Math.PI / 2;
+[0, 2.1, 4.2].forEach(a => { const s = mesh(new THREE.CapsuleGeometry(2.4, 20, 6, 12), DARK, Math.cos(a + 1.57) * 12, Math.sin(a + 1.57) * 12, 0, wheel); s.rotation.z = a; });
+mesh(new THREE.CylinderGeometry(4, 5, 30, 20), DARK, 52, 98, 52, car).rotation.x = -.95;
+
+// ---------------- 가운데 디스플레이 (실제 화면: 딸이 건넨 노래) ----------------
+const ui = document.createElement('canvas'); ui.width = 1200; ui.height = 520;
+const cover = new Image(); cover.src = '../assets/c-seonmul.jpg';
+const face = new Image(); face.src = '../assets/face-daughter.jpg';
+function drawUI() {
+  const g = ui.getContext('2d'); const rr = (x, y, w, h, r) => { g.beginPath(); g.roundRect(x, y, w, h, r); };
+  g.fillStyle = '#FFFFFF'; g.fillRect(0, 0, 1200, 520);
+  rr(30, 30, 1140, 460, 44); g.fillStyle = '#FFF6F4'; g.fill();
+  g.font = '600 38px P'; g.fillStyle = '#EF4F62'; g.beginPath(); g.arc(100, 104, 12, 0, 7); g.fill();
+  g.fillStyle = '#3A3335'; g.fillText('딸이 이 노래를 건넸어요', 130, 118);
+  g.font = '500 28px P'; g.fillStyle = '#A59A9A'; g.fillText('방금', 1060, 116);
+  rr(90, 160, 200, 200, 28); g.save(); g.clip(); if (cover.complete) g.drawImage(cover, 90, 160, 200, 200); g.restore();
+  g.font = '600 64px P'; g.fillStyle = '#3A3335'; g.fillText('선물', 330, 240);
+  g.font = '500 36px P'; g.fillStyle = '#8E8384'; g.fillText('멜로망스', 332, 296);
+  rr(90, 390, 1020, 64, 32); g.fillStyle = '#FFFFFF'; g.fill();
+  g.font = '500 32px P'; g.fillStyle = '#3A3335'; g.fillText('“아빠, 출근길에 들어봐요”', 122, 434);
+  // ⊚ 담기
+  g.beginPath(); g.arc(1010, 250, 70, 0, 7); g.fillStyle = '#EF4F62'; g.fill();
+  g.lineWidth = 8; g.strokeStyle = '#FFFFFF'; [-17, 17].forEach(d => { g.beginPath(); g.arc(1010 + d, 250, 30, 0, 7); g.stroke(); });
+}
+const uiTex = new THREE.CanvasTexture(ui); uiTex.colorSpace = THREE.SRGBColorSpace; uiTex.anisotropy = 8;
+const disp = new THREE.Group(); disp.position.set(-34, 118, 60); disp.rotation.set(-.1, Math.PI - .5, 0, 'YXZ'); disp.scale.setScalar(.52); car.add(disp);
+mesh(rbox(150, 70, 10, 5), DARK, 0, 0, -1, disp);
+mesh(new THREE.PlaneGeometry(140, 60.7), new THREE.MeshBasicMaterial({ color: '#FFF3F1', toneMapped: false }), 0, 0, 4.2, disp).castShadow = false;
+const card = new THREE.Group(); card.position.set(-66, 226, 165); card.rotation.set(-.12, .3, .04); card.scale.setScalar(.6); scene.add(card);
+mesh(rbox(132, 62, 9, 4.4), WHITE, 0, 0, -1, card);
+const screen = mesh(new THREE.PlaneGeometry(126, 54.6), new THREE.MeshBasicMaterial({ map: uiTex, toneMapped: false }), 0, 0, 3.7, card); screen.castShadow = false;
+// 카드 꼬리 (디스플레이에서 피어난 말풍선)
+{ const tl = mesh(new THREE.ConeGeometry(7, 18, 24), WHITE, 34, -34, -1, card); tl.rotation.z = Math.PI + .5; }
+mesh(new THREE.CylinderGeometry(5, 8, 20, 20), DARK, -34, 104, 60, car);
+
+// ---------------- 아빠 (점토 피규어) ----------------
+const dad = new THREE.Group(); dad.position.set(52, 16, -2); car.add(dad);
+// 몸: 흰 티 + 산호색 셔츠 조끼
+const torso = mesh(new THREE.CapsuleGeometry(26, 30, 12, 32), WHITE, 0, 86, -6, dad); torso.scale.set(1, 1, .78);
+[-1, 1].forEach(s => { const st = mesh(new THREE.CapsuleGeometry(5, 46, 8, 16), CORAL, s * 13, 92, 13, dad); st.rotation.x = -.16; });
+mesh(rbox(38, 22, 6, 4), CORAL, 0, 66, 15.5, dad);
+[-1, 1].forEach(s => mesh(new THREE.SphereGeometry(3.6, 20, 16), WHITE, s * 13, 70, 19.5, dad));
+// 다리
+[-1, 1].forEach(s => { const th = mesh(new THREE.CapsuleGeometry(10, 34, 8, 20), DARK, s * 13, 54, 20, dad); th.rotation.x = Math.PI / 2; const sh = mesh(new THREE.CapsuleGeometry(9, 26, 8, 20), DARK, s * 13, 34, 44, dad); });
+// 팔: 핸들 잡기
+const arm = (s) => {
+  const up = mesh(new THREE.CapsuleGeometry(8, 22, 8, 20), WHITE, s * 30, 98, 6, dad); up.rotation.set(-.9, 0, -s * .25);
+  const fo = mesh(new THREE.CapsuleGeometry(6.4, 20, 8, 20), SKIN, s * 25, 96, 16, dad); fo.rotation.set(-1.5, 0, s * .35);
+  mesh(new THREE.SphereGeometry(7.4, 24, 18), SKIN, s * 20, 96, 27, dad);
+};
+arm(-1); arm(1);
+// 머리 (크고 둥글게) — 박자에 맞춰 끄덕이는 순간
+const head = new THREE.Group(); head.position.set(0, 138, 4); head.rotation.set(.2, -.32, .12, 'YXZ'); dad.add(head);
+mesh(new THREE.CylinderGeometry(7, 8, 14, 20), SKIN, 0, -22, -4, head);
+const hd = mesh(new THREE.SphereGeometry(30, 48, 40), SKIN, 0, 6, 0, head); hd.scale.set(1, 1.04, .96);
+[-1, 1].forEach(s => { const e = mesh(new THREE.SphereGeometry(7.5, 24, 18), SKIN, s * 29.5, 4, -4, head); e.scale.set(.6, 1, .8); });
+// 머리카락: 앞머리가 봉긋하게 솟은 덩어리
+const hairBlob = (x, y, z, sx, sy, sz, rx = 0, rz = 0) => { const h = mesh(new THREE.SphereGeometry(10, 32, 24), HAIR, x, y, z, head); h.scale.set(sx, sy, sz); h.rotation.set(rx, 0, rz); return h; };
+hairBlob(0, 24, -6, 3.15, 1.9, 2.95);                 // 정수리
+hairBlob(0, 14, -16, 3.1, 2.4, 1.9);                  // 뒤통수
+hairBlob(-26, 10, -6, 1.0, 2.1, 2.4);                 // 옆
+hairBlob(26, 10, -6, 1.0, 2.1, 2.4);
+hairBlob(-10, 33, 14, 1.9, 1.15, 1.5, .5, .35);       // 앞머리 봉긋
+hairBlob(12, 31, 16, 1.7, 1.05, 1.4, .55, -.4);
+hairBlob(1, 36, 4, 2.0, 1.2, 1.8, .3, 0);
+// 얼굴: 웃는 눈(아치), 눈썹, 볼터치, 작은 미소, 안경
+const lineArc = (r, tube, arc, x, y, z, rz, mat = DARK) => { const o = mesh(new THREE.TorusGeometry(r, tube, 12, 40, arc), mat, x, y, z, head); o.rotation.z = rz; o.castShadow = false; return o; };
+[-1, 1].forEach(s => {
+  lineArc(4.2, 1.15, Math.PI * .9, s * 10.5, 7, 27.6, Math.PI * .05);                    // 웃는 눈 ^ ^
+  const br = mesh(new THREE.CapsuleGeometry(1.2, 7, 6, 12), DARK, s * 11, 17, 26.4, head); br.rotation.z = Math.PI / 2 + s * .12; br.castShadow = false;
+  const ck = mesh(new THREE.SphereGeometry(5.5, 24, 16), SOFT, s * 17, -2, 24.4, head); ck.scale.set(1, .62, .35); ck.castShadow = false;
+  const rim = mesh(new THREE.TorusGeometry(8.2, 1.1, 14, 48), DARK, s * 11, 7, 29.2, head); rim.castShadow = false;
+});
+mesh(new THREE.CapsuleGeometry(.9, 5, 6, 10), DARK, 0, 8.5, 30.4, head).rotation.z = Math.PI / 2;
+[-1, 1].forEach(s => { const t = mesh(new THREE.CapsuleGeometry(.9, 12, 6, 10), DARK, s * 22, 9, 22, head); t.rotation.set(0, s * .9, Math.PI / 2); });
+lineArc(4.6, 1.1, Math.PI, 0, -4.5, 28.6, Math.PI);                                           // 미소
+
+// ---------------- 음표 · 하트 (점토) ----------------
+const note = (x, y, z, s, mat, rz = 0) => {
+  const g = new THREE.Group(); g.position.set(x, y, z); g.scale.setScalar(s); g.rotation.set(0, -.5, rz); scene.add(g);
+  const h = mesh(new THREE.SphereGeometry(6, 28, 20), mat, 0, 0, 0, g); h.scale.set(1.25, .9, .9);
+  mesh(new THREE.CapsuleGeometry(1.6, 26, 6, 12), mat, 6.6, 14, 0, g);
+  const f = mesh(new THREE.CapsuleGeometry(1.8, 10, 6, 12), mat, 11, 24, 0, g); f.rotation.z = -.9;
+  return g;
+};
+const heart = (x, y, z, s, mat) => {
+  const sh = new THREE.Shape(); sh.moveTo(0, -10); sh.bezierCurveTo(-16, 2, -12, 16, -5, 16); sh.bezierCurveTo(-2, 16, 0, 13, 0, 10); sh.bezierCurveTo(0, 13, 2, 16, 5, 16); sh.bezierCurveTo(12, 16, 16, 2, 0, -10);
+  const g = new THREE.ExtrudeGeometry(sh, { depth: 6, bevelEnabled: true, bevelSize: 3.4, bevelThickness: 3.4, bevelSegments: 8, curveSegments: 24 }); g.center();
+  const o = mesh(g, mat, x, y, z); o.scale.setScalar(s); o.rotation.set(.1, -.55, .2); return o;
+};
+note(98, 206, 30, 1.0, WHITE, -.15); note(122, 168, 20, .72, WHITE, .2); note(70, 236, 0, .6, WHITE, .1);
+heart(130, 250, -10, .85, WHITE);
+
+// ---------------- 종이비행기 (딸이 보낸 노래, 화면에서 막 날아든) ----------------
+{
+  const g = new THREE.BufferGeometry();
+  const v = [0, 0, 22, -14, 0, -12, 0, 3, -8,  0, 0, 22, 0, 3, -8, 14, 0, -12,  0, 0, 22, 0, 3, -8, 0, -6, -6];
+  g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.computeVertexNormals();
+  const p = mesh(g, M('#FFFFFF', .6, { side: THREE.DoubleSide }), 4, 232, 140); p.scale.setScalar(1.0); p.rotation.set(.3, 1.35, -.35);
+}
+
+function render() { drawUI(); uiTex.needsUpdate = true; renderer.render(scene, camera); }
+window.ready = Promise.all([document.fonts.load('600 40px P'), document.fonts.load('500 40px P'), new Promise(r => cover.complete ? r() : (cover.onload = r)), new Promise(r => face.complete ? r() : (face.onload = face.onerror = r))]).then(() => { render(); return true; });
+</script>
+</body></html>

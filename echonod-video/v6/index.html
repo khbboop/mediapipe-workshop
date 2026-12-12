@@ -160,7 +160,7 @@ void main(){
   vec4 c=mix(c1,c2,m);
   float ln=clamp(1.-abs(d+fw*1.1)/(fw*1.1),0.,1.)*edge;
   c.rgb=mix(c.rgb,vec3(.0242,.0176,.0331),ln);
-  float band=exp(-pow((vUv.x*.6+vUv.y*.4-glint)*6.,2.)); c.rgb+=band*.28;
+  float band=exp(-pow((vUv.x*.6+vUv.y*.4-glint)*6.,2.)); c.rgb+=band*.12;
   gl_FragColor=vec4(c.rgb,a*op);
   #include <colorspace_fragment>
 }`;
@@ -200,13 +200,13 @@ function setTex(m, a, b, k) { m.uniforms.map.value = TEX[a]; m.uniforms.map2.val
 function pop(dev, x, y, w, h, o = {}) {
   const s = dev.s, ww = w * s, hh = h * s, rad = Math.min((o.rad ?? 8) * s, ww / 2, hh / 2);
   // 두께가 있는 판(슬래브): 앞면 = 실제 UI, 옆면 = 흰 종이
-  const th = o.th ?? clamp(Math.min(ww, hh) * .24, .09, .3);
+  const th = o.th ?? clamp(Math.min(ww, hh) * .1, .04, .1);
   const geo = new THREE.ExtrudeGeometry(roundShape(ww, hh, Math.max(rad, .002)), { depth: th, bevelEnabled: false, curveSegments: 14 });
   geo.translate(0, 0, -th);
   const face = uiMat(ww, hh, rad); face.uniforms.edge.value = 0;
-  const side = new THREE.MeshStandardMaterial({ color: 0xF9F9FB, roughness: .5, transparent: true });
+  const side = new THREE.MeshBasicMaterial({ color: 0xE9EAF0, transparent: true });
   const m = new THREE.Mesh(geo, [face, side]); m.renderOrder = 2;
-  const lf = new Line2(new LineGeometry().setPositions(rrect(ww, hh, Math.max(rad, .002), .004, 0, 0, 12).flatMap(p => [p.x, p.y, p.z])), lmat({ w: 1.7, fog: false }));
+  const lf = new Line2(new LineGeometry().setPositions(rrect(ww, hh, Math.max(rad, .002), .004, 0, 0, 12).flatMap(p => [p.x, p.y, p.z])), lmat({ w: 1.1, fog: false }));
   const lb = new Line2(new LineGeometry().setPositions(rrect(ww, hh, Math.max(rad, .002), -th, 0, 0, 12).flatMap(p => [p.x, p.y, p.z])), lmat({ w: 1.1, fog: false }));
   m.add(lf, lb);
   // 빠져나간 자리(소켓): 옅은 회색 + 점선
@@ -262,9 +262,9 @@ function updDevice(dev, t) {
     tQ2.setFromEuler(tE);
     P.m.quaternion.identity(); // 기울임 없이 화면과 평행하게만 튀어나옴
     const kk = clamp(k * 3) * (o.alpha ?? 1);
-    P.side.opacity = kk; P.lf.material.opacity = .9 * kk; P.lb.material.opacity = .45 * kk;
+    P.side.opacity = kk; P.lf.material.opacity = .22 * kk; P.lb.material.opacity = 0; P.lb.visible = false;
     P.face.uniforms.glint.value = mix(-.4, 1.5, lin(t, o.t0 + .05, o.t0 + .75));
-    P.sock.material.opacity = .92 * clamp(k * 2) * (o.alpha ?? 1); P.sl.material.opacity = .55 * clamp(k * 2);
+    P.sock.material.opacity = .55 * clamp(k * 2) * (o.alpha ?? 1); P.sl.material.opacity = .3 * clamp(k * 2);
     P.sock.visible = k > .002;
     P.face.uniforms.spin.value = o.spin ? (t - o.t0) * o.spin * (o.circle ? 1 : 0) : 0;
     P.face.uniforms.op.value = clamp(k * 3) * (o.alpha ?? 1);
@@ -354,15 +354,11 @@ const pToast = pop(PA, 135, 596, 216, 31, { socket: false, t0: 9.4, t1: 10.9, li
 // 차 화면 속 구: 화면 자리는 빈 홈만 남기고, 앱과 같은 3D 그라데이션 구가 앞으로 튀어나옴
 const pOrbC = pop(CAR, 720, 75, 160, 160, { t0: 13.8, t1: 16.55, lift: .9, rad: 80, ghost: true });
 const names = { 성훈: [814, 14.15], 민서: [673, 14.6], 정은: [744, 15.05], 민호: [885, 15.5] };
-for (const [n, [x, tt]] of Object.entries(names)) pop(CAR, x - 5, 266, 52, 27, { t0: tt, t1: 16.55, lift: 1.4, rad: 13.5, scale: 1.15, out: 0, ph: 0, settle: { t: tt + .45, to: .25 } });
-pop(CAR, 660, 304, 280, 28, { t0: 14.15, t1: 16.55, lift: .35, out: 0, rad: 14, edge: 0, scale: 1.1 });
 const pNP = pop(CAR, 1216, 11, 371, 378, { t0: 16.8, t1: 19.95, lift: 1.1, rad: 16, scale: 1.04 });
-const pCover = pop(CAR, 1343, 87, 116, 116, { t0: 17.0, t1: 19.95, lift: 2.3, rad: 58, edge: .6, scale: 1.12, spin: -1.2, circle: 1 });
-pop(CAR, 98, 11, 400, 47, { t0: 16.85, t1: 17.7, lift: .8, rad: 12 });
-pop(CAR, 13, 11, 71, 378, { t0: 16.9, t1: 17.7, lift: .8, rad: 35 });
-const pLike = pop(CAR, 1528, 200, 49, 49, { t0: 17.5, t1: 18.45, lift: 3.0, rad: 24.5, scale: 1.5, press: 17.8 });
-pop(CAR, 1318, 338, 164, 41, { t0: 17.95, t1: 18.7, lift: 2.2, rad: 16, scale: 1.3, edge: .5, socket: false, seq: [[0, 'car_like1']] });
-const pLeave = pop(CAR, 1528, 327, 49, 49, { t0: 18.45, t1: 19.3, lift: 3.0, rad: 24.5, scale: 1.5, press: 18.8 });
+pop(CAR, 98, 11, 400, 47, { t0: 16.85, t1: 17.7, lift: .8, rad: 12, out: 0 });
+pop(CAR, 13, 11, 71, 378, { t0: 16.9, t1: 17.7, lift: .8, rad: 35, out: 0 });
+const pLike = pop(CAR, 1528, 200, 49, 49, { t0: 17.5, t1: 18.45, lift: 2.2, rad: 24.5, scale: 1.4, press: 17.8, out: .25 });
+const pLeave = pop(CAR, 1528, 327, 49, 49, { t0: 18.45, t1: 19.3, lift: 2.2, rad: 24.5, scale: 1.4, press: 18.8, out: .25 });
 pop(CAR, 1130, 334, 470, 60, { t0: 19.85, t1: 20.6, lift: 1.6, rad: 18, scale: 1.1, edge: .4, socket: false, seq: [[0, 'car_ring']] });
 
 // 폰 B : 쌓인다
@@ -473,10 +469,10 @@ const CAM = [ // 구간마다 한 방향으로만 천천히 흐르게 (왔다갔
   [10.0, [3.2, 4.0, 10.2], [.6, 3.6, 1.4], 42, -.02],
   [11.6, [8, 8.5, 14], [12, 7, 4], 48, -.03],
   [13.0, [28, 5.6, 13], [33, 4.3, 0], 46, -.01],
-  [14.6, [32.6, 4.9, 12.4], [33.8, 4.9, -2], 41, 0],
-  [16.6, [35.6, 5.2, 12.0], [36.4, 4.8, -2], 42, -.01],
-  [17.8, [37.6, 5.4, 12.2], [37.4, 4.8, -2], 43, -.015],
-  [19.3, [37.2, 6.6, 14.0], [35.6, 4.9, -2], 45, -.02],
+  [13.75, [34, 5.1, 12.4], [34.1, 4.7, -2], 42, 0],     // 02: 설명하는 동안 정면 고정 (아주 천천히 다가가기만)
+  [16.5, [34.05, 5.05, 11.8], [34.1, 4.7, -2], 42, 0],
+  [16.95, [35.2, 5.3, 12.2], [35.2, 4.4, -2], 43, 0],   // 03: 디스플레이와 튀어나온 요소가 모두 보이게 고정
+  [19.6, [35.25, 5.25, 11.6], [35.2, 4.4, -2], 43, 0],
   [20.6, [50, 8.4, 12.5], [60, 6.6, 1], 48, -.02],
   [21.6, [69, 6.4, 12.4], [66, 5.4, 0], 41, -.015],
   [23.4, [66.4, 5.6, 12.4], [66, 5.1, 0], 42, 0],
@@ -490,8 +486,11 @@ function hermite(keys, idx, t) { // 시간 키 기반 Catmull-Rom (멈추지 않
   const t1 = k1[0], t2 = k2[0], h = t2 - t1, u = clamp((t - t1) / h);
   const g = (k) => Array.isArray(k[idx]) ? k[idx] : [k[idx]];
   const p1 = g(k1), p2 = g(k2), p0 = g(k0), p3 = g(k3);
-  const m1 = p1.map((v, j) => (p2[j] - p0[j]) / Math.max(t2 - k0[0], 1e-3) * h);
-  const m2 = p1.map((v, j) => (p3[j] - p1[j]) / Math.max(k3[0] - t1, 1e-3) * h);
+  // 단조 접선(Fritsch–Carlson): 키 사이에서 넘치거나 되돌아가지 않음
+  const tan = (a, b, c, ta, tb, tc, j) => { if (ta === tb || tb === tc) return 0; const d0 = (b[j] - a[j]) / (tb - ta), d1 = (c[j] - b[j]) / (tc - tb);
+    if (d0 * d1 <= 0) return 0; const m = (c[j] - a[j]) / (tc - ta); return Math.sign(m) * Math.min(Math.abs(m), 3 * Math.min(Math.abs(d0), Math.abs(d1))); };
+  const m1 = p1.map((v, j) => tan(p0, p1, p2, k0[0], t1, t2, j) * h);
+  const m2 = p1.map((v, j) => tan(p1, p2, p3, t1, t2, k3[0], j) * h);
   const u2 = u * u, u3 = u2 * u;
   return p1.map((v, j) => (2 * u3 - 3 * u2 + 1) * v + (u3 - 2 * u2 + u) * m1[j] + (-2 * u3 + 3 * u2) * p2[j] + (u3 - u2) * m2[j]);
 }
@@ -654,7 +653,6 @@ const CALL = [
   [4.95, 5.85, () => pBlue.m.getWorldPosition(V()), '', '가족 고르기', '건넬 사람의 색을 눌러요', PA],
   [6.35, 7.5, () => popCorners(rows[0])[1], '', '노래 고르기', '건넬 노래를 하나 골라요', PA],
   [7.85, 8.75, () => popCorners(pMsg)[0], '', '한마디 담기', '“아빠, 출근길에 들어봐요”', PA],
-  [9.55, 10.85, () => popCorners(pToast)[1], '', '건넸어요', '노래가 아빠의 차로 가요', PA],
   [13.95, 16.5, () => carOrb.localToWorld(V(.75, .55, 0)), '', '탑승 인식', '누가 탔는지 차가 알아봐요', CAR],
   [16.95, 17.6, () => popCorners(pNP)[1], '', '지금 재생 중', '가족이 건넨 노래가 흘러요', CAR],
   [17.65, 18.45, () => pLike.m.getWorldPosition(V()), '', '좋아요', '좋아한 곡에 담아요', CAR],

@@ -19,6 +19,7 @@ import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { LOGO } from './logo.js';
+import { ORB_FS, orbTumble } from './orb.js';
 
 // ───────────────────────── 기본값 ─────────────────────────
 const W = 1920, H = 1080, FPS = 30, DUR = 32;
@@ -370,24 +371,23 @@ pop(PB, 100, 98, 170, 66, { t0: 23.15, t1: 24.6, lift: 1.3, rad: 14, scale: 1.1 
 [[62, 70], [131, 64], [194, 57], [249, 57]].forEach(([x, w], i) => pop(PB, x, 186, w, 32, { t0: 23.3 + .08 * i, t1: 24.6, lift: 1.1, out: 0, ph: 0, rad: 16, scale: 1.15 }));
 
 // ───────────────────────── 오브(가족 색 그라데이션 구) ─────────────────────────
-const orbMat = new THREE.ShaderMaterial({ transparent: true,
-  uniforms: { time: { value: 0 }, op: { value: 1 }, tint: { value: 0 }, tc: { value: new THREE.Color(FAM.blue) },
-    c1: { value: new THREE.Color(FAM.pink) }, c2: { value: new THREE.Color(FAM.blue) }, c3: { value: new THREE.Color('#FFE95A') }, c4: { value: new THREE.Color(FAM.purple) } },
-  vertexShader: 'varying vec3 vN,vO,vV;void main(){vO=normal;vN=normalize(normalMatrix*normal);vec4 mv=modelViewMatrix*vec4(position,1.);vV=normalize(-mv.xyz);gl_Position=projectionMatrix*mv;}',
-  fragmentShader: `uniform float time,op,tint; uniform vec3 c1,c2,c3,c4,tc; varying vec3 vN,vO,vV;
-  vec3 rot(vec3 p,float a){float s=sin(a),c=cos(a);return vec3(c*p.x+s*p.z,p.y,-s*p.x+c*p.z);}
-  void main(){ vec3 o=normalize(vO);
-    vec3 d1=rot(normalize(vec3(.8,.5,.4)),time*.9), d2=rot(normalize(vec3(-.7,.2,.6)),time*.7+1.), d3=rot(normalize(vec3(.1,-.8,.5)),-time*.8), d4=rot(normalize(vec3(-.3,.6,-.7)),time*1.1+2.);
-    float w1=exp(-4.*(1.-dot(o,d1))),w2=exp(-4.*(1.-dot(o,d2))),w3=exp(-4.*(1.-dot(o,d3))),w4=exp(-4.*(1.-dot(o,d4)));
-    vec3 col=(c1*w1+c2*w2+c3*w3+c4*w4)/(w1+w2+w3+w4+.15);
-    col=mix(col,tc,tint*.75);
-    float f=1.-max(dot(normalize(vN),normalize(vV)),0.);
-    col=mix(col,vec3(1.),.22+.25*(1.-f)*(1.-f)); col+=pow(f,2.5)*.35;
-   
-    gl_FragColor=vec4(col,op*(1.-pow(f,6.)*.6));
-    #include <colorspace_fragment>
-  }` });
-const orb = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 48), orbMat); orb.renderOrder = 3; scene.add(orb);
+const orbMat = new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false,
+  uniforms: { uT: { value: 0 }, uOp: { value: 1 }, uSeed: { value: 0 }, uBg: { value: 0 }, uWash: { value: 2.5 }, uBiteOn: { value: 1 },
+    uRot: { value: new THREE.Matrix3() }, uYw: { value: 2.4 }, uY: { value: new THREE.Vector3(1.0, 0.8, 0.28) },
+    uC: { value: [new THREE.Vector3(1.0, 0.216, 0.478), new THREE.Vector3(0.247, 0.42, 1.0), new THREE.Vector3(1.0, 0.992, 0.443), new THREE.Vector3(0.608, 0.29, 0.937)] },
+    uBite: { value: [new THREE.Vector4(0.8597, 0.6536, 0, 0.124), new THREE.Vector4(-0.7964, 0, 0.7295, 0.3389), new THREE.Vector4(0.0752, -0.6536, -0.8565, 0.4547)] } },
+  vertexShader: 'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+  fragmentShader: ORB_FS });
+// 앱과 같은 회전(텀블)을 프레임 단위로 결정적으로 계산
+let tumT = -1, tum = null;
+function tumbleAt(t) {
+  if (!tum || t < tumT) { tum = orbTumble(0.7, 0.9); const P = -0.25, Y = 0.4, cp = Math.cos(P), sp = Math.sin(P), cy = Math.cos(Y), sy = Math.sin(Y);
+    const tw = ([x, y, z]) => { const a = [x, cp * y + sp * z, -sp * y + cp * z]; return [cy * a[0] - sy * a[2], a[1], sy * a[0] + cy * a[2]]; };
+    tum.set([...tw([1, 0, 0]), ...tw([0, 1, 0]), ...tw([0, 0, 1])]); tumT = 0; }
+  while (tumT + 1 / 120 <= t) { tum.step(1 / 120); tumT += 1 / 120; }
+  return tum.M;
+}
+const orb = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 3.2), orbMat); orb.renderOrder = 10; scene.add(orb);
 
 // ───────────────────────── 종이비행기 ─────────────────────────
 const plane = new THREE.Group(); scene.add(plane);
@@ -531,21 +531,21 @@ function update(t) {
   updDevice(PA, t); updDevice(CAR, t); updDevice(PB, t);
 
   // 오브
-  orbMat.uniforms.time.value = t;
+  orbMat.uniforms.uT.value = t; orbMat.uniforms.uRot.value.fromArray(tumbleAt(t));
   if (t < 4.3) { // 인트로: 바닥에서 튀어나옴 → 폰 화면 속으로
     const kin = back(lin(t, .7, 1.4)), kfly = eio(lin(t, 3.2, 4.0));
     const a = V(0, 3.2 + 2.2 * eo(lin(t, .7, 2.4)), 5.5), b = V(0, 5.1, .3);
     orb.position.lerpVectors(a, b, kfly); orb.position.y += Math.sin(t * 2.4) * .15 * (1 - kfly);
     orb.scale.setScalar(Math.max(.001, kin * mix(1.45, 1.1, kfly) * (1 + .06 * Math.sin(t * 8.53))));
-    orbMat.uniforms.op.value = 1 - eio(lin(t, 3.75, 4.25)); orbMat.uniforms.tint.value = 0; orb.visible = true;
+    orbMat.uniforms.uOp.value = 1 - eio(lin(t, 3.75, 4.25)); orb.visible = true;
   } else if (t > 25.9) { // 엔딩
     const kin = back(lin(t, 26.0, 26.8));
     orb.position.copy(ORB_END); orb.position.y += Math.sin(t * 1.6) * .06;
     const beat = Math.exp(-((t % BEAT) / BEAT) * 5) * .04 * lin(t, 26.5, 27);
     orb.scale.setScalar(Math.max(.001, kin * (1.25 + .25 * eo(lin(t, 26.6, 27.8)) + beat)));
-    orbMat.uniforms.op.value = 1; orbMat.uniforms.tint.value = 0; orb.visible = true;
+    orbMat.uniforms.uOp.value = 1; orb.visible = true;
   } else orb.visible = false;
-  orb.rotation.y = t * .5;
+  orb.quaternion.copy(cam.quaternion); // 항상 카메라를 향함 (구는 셰이더 안에서 3D로 굴러감)
 
   // 종이비행기
   if (t > FL0 - .2 && t < FL1 + .1) {

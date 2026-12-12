@@ -138,9 +138,9 @@ function blob(x, z, sx, sz, op = .16) {
 }
 
 // ───────────────────────── UI 평면 셰이더 ─────────────────────────
-const UI_VS = 'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}';
+const UI_VS = 'uniform vec2 size;varying vec2 vUv;void main(){vUv=position.xy/size+.5;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}';
 const UI_FS = `
-uniform sampler2D map,map2; uniform vec4 r1,r2; uniform vec2 size; uniform float rad,op,mixv,wipe,edge,spin;
+uniform sampler2D map,map2; uniform vec4 r1,r2; uniform vec2 size; uniform float rad,op,mixv,wipe,edge,spin,glint;
 varying vec2 vUv;
 void main(){
   vec2 p=(vUv-.5)*size; vec2 q=abs(p)-size*.5+rad; float d=length(max(q,0.))+min(max(q.x,q.y),0.)-rad;
@@ -152,13 +152,14 @@ void main(){
   vec4 c=mix(c1,c2,m);
   float ln=clamp(1.-abs(d+fw*1.1)/(fw*1.1),0.,1.)*edge;
   c.rgb=mix(c.rgb,vec3(.0242,.0176,.0331),ln);
+  float band=exp(-pow((vUv.x*.6+vUv.y*.4-glint)*6.,2.)); c.rgb+=band*.28;
   gl_FragColor=vec4(c.rgb,a*op);
   #include <colorspace_fragment>
 }`;
 function uiMat(w, h, rad) {
   return new THREE.ShaderMaterial({ transparent: true, extensions: {}, vertexShader: UI_VS, fragmentShader: UI_FS,
     uniforms: { map: { value: null }, map2: { value: null }, r1: { value: new THREE.Vector4(0, 0, 1, 1) }, r2: { value: new THREE.Vector4(0, 0, 1, 1) },
-      size: { value: new THREE.Vector2(w, h) }, rad: { value: rad }, op: { value: 1 }, mixv: { value: 0 }, wipe: { value: 0 }, edge: { value: 0 }, spin: { value: 0 } } });
+      size: { value: new THREE.Vector2(w, h) }, rad: { value: rad }, op: { value: 1 }, mixv: { value: 0 }, wipe: { value: 0 }, edge: { value: 0 }, spin: { value: 0 }, glint: { value: -2 } } });
 }
 const SH_FS = `uniform vec2 size,hs; uniform float rad,op,blur; varying vec2 vUv;
 void main(){ vec2 p=(vUv-.5)*size; vec2 q=abs(p)-hs+rad; float d=length(max(q,0.))+min(max(q.x,q.y),0.)-rad;
@@ -190,17 +191,33 @@ function setTex(m, a, b, k) { m.uniforms.map.value = TEX[a]; m.uniforms.map2.val
 // 팝아웃: 화면의 일부를 잘라 앞으로 튀어나오게
 function pop(dev, x, y, w, h, o = {}) {
   const s = dev.s, ww = w * s, hh = h * s, rad = Math.min((o.rad ?? 8) * s, ww / 2, hh / 2);
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(ww, hh), uiMat(ww, hh, rad));
-  m.material.uniforms.edge.value = o.edge ?? 1;
-  m.renderOrder = 2;
+  // 두께가 있는 판(슬래브): 앞면 = 실제 UI, 옆면 = 흰 종이
+  const th = o.th ?? clamp(Math.min(ww, hh) * .24, .09, .3);
+  const geo = new THREE.ExtrudeGeometry(roundShape(ww, hh, Math.max(rad, .002)), { depth: th, bevelEnabled: false, curveSegments: 14 });
+  geo.translate(0, 0, -th);
+  const face = uiMat(ww, hh, rad); face.uniforms.edge.value = 0;
+  const side = new THREE.MeshStandardMaterial({ color: 0xF9F9FB, roughness: .5, transparent: true });
+  const m = new THREE.Mesh(geo, [face, side]); m.renderOrder = 2;
+  const lf = new Line2(new LineGeometry().setPositions(rrect(ww, hh, Math.max(rad, .002), .004, 0, 0, 12).flatMap(p => [p.x, p.y, p.z])), lmat({ w: 1.7, fog: false }));
+  const lb = new Line2(new LineGeometry().setPositions(rrect(ww, hh, Math.max(rad, .002), -th, 0, 0, 12).flatMap(p => [p.x, p.y, p.z])), lmat({ w: 1.1, fog: false }));
+  m.add(lf, lb);
+  // 빠져나간 자리(소켓): 옅은 회색 + 점선
+  const sock = new THREE.Mesh(new THREE.ShapeGeometry(roundShape(ww, hh, Math.max(rad, .002)), 14), new THREE.MeshBasicMaterial({ color: 0xE4E5EC, transparent: true, opacity: 0, depthWrite: false }));
+  const sl = new Line2(new LineGeometry().setPositions(rrect(ww, hh, Math.max(rad, .002), 0, 0, 0, 12).flatMap(p => [p.x, p.y, p.z])), lmat({ w: 1.3, dash: .07, gap: .05, fog: false }));
+  sl.computeLineDistances(); sock.add(sl); sl.position.z = .002;
+  const base0 = dev.px(x + w / 2, y + h / 2); sock.position.set(base0.x, base0.y, base0.z + .007); sock.renderOrder = 1;
+  if (o.socket !== false) dev.g.add(sock);
   const sh = new THREE.Mesh(new THREE.PlaneGeometry(ww + 2, hh + 2), shMat(ww + 2, hh + 2));
   sh.material.uniforms.rad.value = rad; sh.renderOrder = 1;
   dev.g.add(sh); dev.g.add(m);
-  const P = { dev, m, sh, x, y, w, h, ww, hh, rad, o, base: dev.px(x + w / 2, y + h / 2), r: dev.uv(x, y, w, h), k: 0, lift: 0 };
-  m.material.uniforms.r1.value = P.r; m.material.uniforms.r2.value = P.r;
+  const P = { dev, m, sh, face, side, lf, lb, sock, sl, th, x, y, w, h, ww, hh, rad, o, base: dev.px(x + w / 2, y + h / 2), r: dev.uv(x, y, w, h), k: 0, lift: 0 };
+  face.uniforms.r1.value = P.r; face.uniforms.r2.value = P.r;
+  P.f = o.face ?? .55 / (1 + Math.max(ww, hh) * .5); P.ph = (x * 13.7 + y * 7.3) % 6.28;
   dev.pops.push(P); return P;
 }
+const tM4 = new THREE.Matrix4(), tQ1 = new THREE.Quaternion(), tQ2 = new THREE.Quaternion(), tE = new THREE.Euler(), UPV = new THREE.Vector3(0, 1, 0);
 function updDevice(dev, t) {
+  dev.g.updateMatrixWorld(true);
   const [a, b, k] = seqAt(dev.seq, t);
   setTex(dev.scr.material, a, b, k);
   dev.scr.material.uniforms.op.value = dev.op;
@@ -210,26 +227,42 @@ function updDevice(dev, t) {
     let k = kin * (1 - kout);
     // 팝 위에서도 같은 텍스처 순서를 따른다 (o.seq가 있으면 그것)
     const [pa, pb, pk] = seqAt(o.seq || dev.seq, t);
-    setTex(P.m.material, pa, pb, pk);
-    if (o.wipe) { const w = o.wipe; P.m.material.uniforms.map.value = TEX[w.a]; P.m.material.uniforms.map2.value = TEX[w.b];
-      P.m.material.uniforms.wipe.value = 1; P.m.material.uniforms.mixv.value = mix(w.from, w.to, lin(t, w.t0, w.t1)); }
-    let lift = (o.lift ?? 1) * k;
-    if (o.press) lift -= .35 * Math.sin(Math.PI * lin(t, o.press, o.press + .28)) * (o.lift ?? 1) * .6;
-    if (o.settle) lift = mix(lift, (o.lift ?? 1) * o.settle.to * kin * (1 - kout), eio(lin(t, o.settle.t, o.settle.t + .5)));
+    setTex(P.face, pa, pb, pk);
+    if (o.wipe) { const w = o.wipe; P.face.uniforms.map.value = TEX[w.a]; P.face.uniforms.map2.value = TEX[w.b];
+      P.face.uniforms.wipe.value = 1; P.face.uniforms.mixv.value = mix(w.from, w.to, lin(t, w.t0, w.t1)); }
+    const LF = (o.lift ?? 1) * 1.45;
+    let lift = LF * k;
+    if (o.press) lift -= .35 * Math.sin(Math.PI * lin(t, o.press, o.press + .28)) * LF * .6;
+    if (o.settle) lift = mix(lift, LF * o.settle.to * kin * (1 - kout), eio(lin(t, o.settle.t, o.settle.t + .5)));
     if (o.bump) for (const bt of o.bump) lift += .7 * Math.sin(Math.PI * lin(t, bt, bt + .45)) * kin * (1 - kout);
-    const bob = Math.sin(t * 2.3 + P.x * .03 + P.y * .02) * .05 * k;
+    const bob = Math.sin(t * 2.1 + P.ph) * .09 * k;
     const sc = 1 + ((o.scale ?? 1.06) - 1) * k - (o.press ? .1 * Math.sin(Math.PI * lin(t, o.press, o.press + .28)) : 0);
     P.lift = lift; P.k = k;
     const off = o.off ? V(o.off[0] * k, o.off[1] * k, 0) : V(0, 0, 0);
+    // 화면 밖으로: 화면 중심에서 바깥 방향으로 밀려나 기기 실루엣을 벗어남
+    const big = Math.max(P.ww, P.hh), outA = (o.out ?? (big < 2.5 ? .9 : .35)) * clamp(Math.max(lift, 0) / LF) * k;
+    const od = V(P.base.x * (dev.SW > dev.SH ? .25 : 1), P.base.y * (dev.SW > dev.SH ? .5 : .25), 0); if (od.length() > .01) od.normalize();
+    off.addScaledVector(od, outA);
     if (o.from) { const f = 1 - eo(lin(t, o.t0, o.t0 + (o.inDur || .5))); off.x += o.from[0] * f; off.y += o.from[1] * f; }
     P.m.position.set(P.base.x + off.x, P.base.y + off.y, P.base.z + .02 + lift + bob);
     P.m.scale.setScalar(sc);
-    P.m.rotation.set((o.rx || 0) * k, (o.ry || 0) * k, (o.rz || 0) * k);
-    P.m.material.uniforms.spin.value = o.spin ? (t - o.t0) * o.spin * (o.circle ? 1 : 0) : 0;
-    P.m.material.uniforms.op.value = clamp(k * 3) * (o.alpha ?? 1);
+    // 화면에서 떨어져 나오면 카메라 쪽으로 몸을 돌리고, 제각각 흔들림
+    const lp = dev.g.worldToLocal(cam.position.clone());
+    tM4.lookAt(lp, P.m.position, UPV); tQ1.setFromRotationMatrix(tM4);
+    const wob = clamp(Math.max(lift, 0) / 1.2) * k;
+    tE.set((o.rx || 0) * k - od.y * .25 * wob + Math.sin(t * 1.7 + P.ph) * .1 * wob, (o.ry || 0) * k + od.x * .35 * wob + Math.sin(t * 1.3 + P.ph * 2) * .12 * wob, (o.rz || 0) * k + Math.sin(t * 1.1 + P.ph) * .05 * wob);
+    tQ2.setFromEuler(tE);
+    P.m.quaternion.identity().slerp(tQ1, P.f * clamp(k) * clamp(Math.max(lift, 0) / .6)).multiply(tQ2);
+    const kk = clamp(k * 3) * (o.alpha ?? 1);
+    P.side.opacity = kk; P.lf.material.opacity = .9 * kk; P.lb.material.opacity = .45 * kk;
+    P.face.uniforms.glint.value = mix(-.4, 1.5, lin(t, o.t0 + .05, o.t0 + .75));
+    P.sock.material.opacity = .92 * clamp(k * 2) * (o.alpha ?? 1); P.sl.material.opacity = .55 * clamp(k * 2);
+    P.sock.visible = k > .002;
+    P.face.uniforms.spin.value = o.spin ? (t - o.t0) * o.spin * (o.circle ? 1 : 0) : 0;
+    P.face.uniforms.op.value = clamp(k * 3) * (o.alpha ?? 1);
     P.m.visible = k > .002;
     P.sh.position.set(P.base.x + off.x + .05 * lift, P.base.y + off.y - .1 * lift - .05, P.base.z + .012);
-    P.sh.material.uniforms.op.value = clamp(k) * .22 * (o.alpha ?? 1);
+    P.sh.material.uniforms.op.value = clamp(k) * .3 * (o.alpha ?? 1);
     P.sh.material.uniforms.blur.value = .06 + .14 * Math.max(lift, 0);
     P.sh.visible = P.m.visible;
   }
@@ -298,18 +331,18 @@ pop(PA, 100, 98, 170, 66, { t0: 4.5, t1: 5.5, lift: 1.1, rad: 14, rx: -.12 });  
 pop(PA, 62, 186, 246, 32, { t0: 4.6, t1: 5.5, lift: .8, rad: 16 });                         // 필터 칩
 pop(PA, 133, 647, 217, 50, { t0: 4.7, t1: 5.75, lift: .9, rad: 25 });                       // 가족 색 버튼 도크
 const pBlue = pop(PA, 188, 652, 40, 40, { t0: 4.9, t1: 5.75, lift: 2.0, rad: 20, scale: 1.35, press: 5.38 });
-pop(PA, 0, 149, 370, 653, { t0: 5.7, t1: 6.25, lift: .9, rad: 22, from: [0, -3.5], edge: .6, seq: [[0, 'app_sheet0']] });
+pop(PA, 0, 149, 370, 653, { t0: 5.7, t1: 6.25, lift: .9, rad: 22, socket: false, from: [0, -3.5], edge: .6, seq: [[0, 'app_sheet0']] });
 const rows = [];
 for (let i = 0; i < 7; i++) {
   rows.push(pop(PA, 18.9, 226.7 + 56.45 * i, 332, 56, { t0: 6.05 + .06 * i, t1: i ? 7.35 + .03 * i : 7.7, lift: i ? .55 + .25 * (i % 2) : 2.1, rad: 10,
     rz: (i % 2 ? .05 : -.05) * (i ? 1 : 0), off: [i ? (i % 2 ? .25 : -.25) : 0, 0], rx: i ? .1 : 0, scale: i ? 1.02 : 1.14,
-    press: i ? 0 : 6.62, seq: [[0, 'app_sheet0'], [6.75, 'app_sheet1']], settle: i ? { t: 6.6, to: .35 } : null }));
+    press: i ? 0 : 6.62, socket: false, seq: [[0, 'app_sheet0'], [6.75, 'app_sheet1']], settle: i ? { t: 6.6, to: .35 } : null }));
 }
 const chips = [[19, 108], [135, 119], [261, 108]].map(([x, w], i) => pop(PA, x, 615.5, w, 32, { t0: 7.45 + .08 * i, t1: 8.45, lift: 1.0 + .3 * (i % 2), rad: 16, scale: 1.12, seq: [[0, 'app_sheet1']] }));
 const pMsg = pop(PA, 19, 657, 332, 43, { t0: 7.6, t1: 8.9, lift: 1.5, rad: 12, scale: 1.18, wipe: { a: 'app_sheet2', b: 'app_sheet1', from: .03, to: .03, t0: 0, t1: 1 } });
 pMsg.o.wipe = { a: 'app_sheet2', b: 'app_sheet1', from: .06, to: .62, t0: 7.85, t1: 8.5 }; // 글자가 타이핑되듯 드러남 (왼쪽=sheet2)
 const pSend = pop(PA, 19, 711.5, 332, 49, { t0: 8.55, t1: 9.4, lift: 1.7, rad: 14, scale: 1.12, press: 8.95, seq: [[0, 'app_sheet2']] });
-const pToast = pop(PA, 135, 596, 216, 31, { t0: 9.4, t1: 10.9, lift: 2.4, rad: 15.5, scale: 1.55, seq: [[0, 'app_toast']] });
+const pToast = pop(PA, 135, 596, 216, 31, { socket: false, t0: 9.4, t1: 10.9, lift: 2.4, rad: 15.5, scale: 1.55, seq: [[0, 'app_toast']] });
 
 // 차 : 탄다 / 남긴다
 const pOrbC = pop(CAR, 720, 75, 160, 160, { t0: 13.8, t1: 16.55, lift: .9, rad: 80, edge: .5, scale: 1.1, bump: [14.15, 14.6, 15.05, 15.5, 15.95] });
@@ -321,9 +354,9 @@ const pCover = pop(CAR, 1343, 87, 116, 116, { t0: 17.0, t1: 19.95, lift: 2.3, ra
 pop(CAR, 98, 11, 400, 47, { t0: 16.85, t1: 17.7, lift: .8, rad: 12 });
 pop(CAR, 13, 11, 71, 378, { t0: 16.9, t1: 17.7, lift: .8, rad: 35 });
 const pLike = pop(CAR, 1528, 200, 49, 49, { t0: 17.5, t1: 18.45, lift: 3.0, rad: 24.5, scale: 1.5, press: 17.8 });
-pop(CAR, 1318, 338, 164, 41, { t0: 17.95, t1: 18.7, lift: 2.2, rad: 16, scale: 1.3, edge: .5, seq: [[0, 'car_like1']] });
+pop(CAR, 1318, 338, 164, 41, { t0: 17.95, t1: 18.7, lift: 2.2, rad: 16, scale: 1.3, edge: .5, socket: false, seq: [[0, 'car_like1']] });
 const pLeave = pop(CAR, 1528, 327, 49, 49, { t0: 18.45, t1: 19.3, lift: 3.0, rad: 24.5, scale: 1.5, press: 18.8 });
-pop(CAR, 1130, 334, 470, 60, { t0: 19.85, t1: 20.6, lift: 1.6, rad: 18, scale: 1.1, edge: .4, seq: [[0, 'car_ring']] });
+pop(CAR, 1130, 334, 470, 60, { t0: 19.85, t1: 20.6, lift: 1.6, rad: 18, scale: 1.1, edge: .4, socket: false, seq: [[0, 'car_ring']] });
 
 // 폰 B : 쌓인다
 const libPins = [[61, 165], [140, 165], [235, 190], [300, 162], [65, 226], [178, 226], [315, 210], [60, 288], [105, 292], [153, 290], [240, 275], [315, 265]];
@@ -482,6 +515,7 @@ function updRings(t) {
 // ───────────────────────── 장면 업데이트 ─────────────────────────
 const tmpV = new THREE.Vector3();
 function update(t) {
+  camAt(t);
   updSketches(t);
   updRings(t);
   // 기기 몸체/화면 나타남
@@ -556,7 +590,6 @@ function update(t) {
     });
     dots.instanceMatrix.needsUpdate = true;
   }
-  camAt(t);
 }
 
 // ───────────────────────── 2D 오버레이 (도면 HUD) ─────────────────────────
@@ -649,7 +682,7 @@ function hud(t) {
   // 팝아웃 연결선 (분해도)
   for (const dev of [PA, CAR, PB]) for (const P of dev.pops) {
     if (!P.m.visible || P.lift < .15) continue;
-    const a = popCorners(P).map(proj), b = baseCorners(P).map(proj), al = clamp(P.lift / 1.2) * .5 * clamp(P.k * 2);
+    const a = popCorners(P).map(proj), b = baseCorners(P).map(proj), al = clamp(P.lift / 1.2) * .28 * clamp(P.k * 2);
     for (let i = 0; i < 4; i++) line([[a[i][0], a[i][1]], [b[i][0], b[i][1]]], { a: al, w: 1, dash: [4, 4] });
   }
   // 콜아웃

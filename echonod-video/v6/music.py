@@ -13,11 +13,11 @@ from scipy.io import wavfile
 import sys
 
 SR = 44100
-BPM = 128
+BPM = 128 / 1.5  # 영상을 1.5배 느리게 → 마디가 장면 전환에 그대로 맞음
 BEAT = 60 / BPM
 BAR = BEAT * 4
 OFF = 0.0  # 음악 0.65초 지점부터 사용 → 마디 2(드롭)가 영상 3.1초(다이브)에 맞음
-DUR = 32.0 + OFF
+DUR = 48.0 + OFF
 N = int(SR * DUR)
 rng = np.random.default_rng(7)
 out = np.zeros((N, 2))
@@ -196,7 +196,7 @@ for t0 in (2 * BAR, 7 * BAR, 11 * BAR, 14 * BAR):
 for b in (6, 10, 13):
     add(riser(BAR), b * BAR, 0.32)
 # 마지막: 코드 링아웃
-add(supersaw([60, 64, 67, 72, 76], 3.5, 2600), 15 * BAR, 0.55)
+add(supersaw([60, 64, 67, 72, 76], 5.5, 2600), 15 * BAR, 0.55)
 add(crash(), 15 * BAR, 0.45)
 
 out[:, 0] *= duck

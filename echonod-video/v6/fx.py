@@ -3,6 +3,7 @@
 import numpy as np, scipy.io.wavfile as w
 from scipy.signal import butter, lfilter
 sr, d = w.read('music_base.wav'); x = d.astype(np.float64) / 32768
+S = 1.5  # 장면 시간 → 영상 시간
 rng = np.random.default_rng(9); fx = np.zeros_like(x); duck = np.ones(len(x)); T = np.arange(len(x)) / sr
 def put(sig, t0, g=1, pan=0):
     j = int(t0 * sr); L = min(len(sig), len(x) - j)
@@ -10,6 +11,7 @@ def put(sig, t0, g=1, pan=0):
     fx[j:j + L, 0] += sig[:L] * g * (1 - max(pan, 0)); fx[j:j + L, 1] += sig[:L] * g * (1 + min(pan, 0))
 def bp(s, a, b): return lfilter(*butter(2, [a / (sr / 2), b / (sr / 2)], 'band'), s)
 def boom(H, g=1):
+    H = H * S
     m = int(1.1 * sr); t = np.arange(m) / sr
     s = np.sin(2 * np.pi * np.cumsum(42 + 90 * np.exp(-t * 18)) / sr) * np.exp(-t * 3.2) * .75 + rng.standard_normal(m) * np.exp(-t * 260) * .3
     put(s, H, g); n = int(.45 * sr); nz = rng.standard_normal(n); seg = np.zeros(n)
@@ -18,19 +20,23 @@ def boom(H, g=1):
     put(seg * np.linspace(0, 1, n) ** 2.5 * .3, H - .45, g)
     global duck; duck *= 1 - .4 * np.exp(-((T - H - .25) / .35) ** 2)
 def popp(t0, f=520, g=.35):  # 뽁: 위로 튀는 짧은 톤
+    t0 = t0 * S
     m = int(.12 * sr); t = np.arange(m) / sr
     s = np.sin(2 * np.pi * np.cumsum(f * (1 + 1.2 * np.exp(-t * 40))) / sr) * np.exp(-t * 30)
     put(s, t0, g, rng.uniform(-.4, .4))
 def tap(t0, g=.5):
+    t0 = t0 * S
     m = int(.05 * sr); t = np.arange(m) / sr
     put(bp(rng.standard_normal(m), 2500, 7000) * np.exp(-t * 140) * .5 + np.sin(2 * np.pi * 1900 * t) * np.exp(-t * 90) * .1, t0, g)
 def whoosh(a, b, g=1.0):
+    a, b = a * S, b * S
     n = int((b - a) * sr); nz = rng.standard_normal(n); seg = np.zeros(n)
     for k in range(10):
         p, q = k * n // 10, (k + 1) * n // 10; f = 1200 + 2600 * np.sin(np.pi * (k + .5) / 10); seg[p:q] = bp(nz, f * .6, f * 1.5)[p:q]
     env = np.sin(np.pi * np.linspace(0, 1, n)) ** 1.5 * .3; pan = np.linspace(0, 1, n); j = int(a * sr)
     fx[j:j + n, 0] += seg * env * np.cos(pan * np.pi / 2) * 1.3 * g; fx[j:j + n, 1] += seg * env * np.sin(pan * np.pi / 2) * 1.3 * g
 def chime(t0, fs, g=1):
+    t0 = t0 * S
     m = int(1.4 * sr); t = np.arange(m) / sr
     put(sum(np.sin(2 * np.pi * f * t) * a for f, a in zip(fs, (.2, .1))) * np.exp(-t * 3.2) * (1 - np.exp(-t * 400)), t0, g)
 

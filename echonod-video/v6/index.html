@@ -22,7 +22,8 @@ import { LOGO } from './logo.js';
 import { ORB_FS, orbTumble } from './orb.js';
 
 // ───────────────────────── 기본값 ─────────────────────────
-const W = 1920, H = 1080, FPS = 30, DUR = 32;
+// SLOW: 장면 시간을 1.5배로 늘려 재생 (영상 48초). 장면 타이밍은 그대로 32초 기준으로 적는다
+const W = 1920, H = 1080, FPS = 30, DUR = 32, SLOW = 1.5;
 const BEAT = 60 / 128, BAR = BEAT * 4;
 const INK = '#2B2433', PAPER = '#F4F5F8';
 const FAM = { pink: '#FF377A', blue: '#3F6BFF', yellow: '#FFE54A', purple: '#9B4AEF' };
@@ -400,6 +401,8 @@ const plane = new THREE.Group(); scene.add(plane);
 }
 const flight = new THREE.CatmullRomCurve3([V(2.4, 3.6, 3.2), V(3, 5.5, 5.5), V(9, 8.5, 6), V(16, 8, 3.5), V(23, 6.5, 5), V(29.5, 5, 3.5), V(33.6, 4.1, .4)]);
 const FL0 = 9.75, FL1 = 13.15;
+const flightU = (t) => { const k = lin(t, FL0, FL1); return (.45 * k + .55 * eio(k)) * .985 + .0001; };
+const flightAt = (t) => flight.getPointAt(flightU(t));
 { // 바닥에 그려지는 경로
   const pts = flight.getPoints(140).map(p => V(p.x, .02, p.z + 0));
   sketch(pts, { t0: FL0, dur: FL1 - FL0, dash: .35, gap: .3, w: 1.6, op: .7, ease: x => x });
@@ -474,10 +477,13 @@ function camAt(t) {
   const dr = [Math.sin(t * .35) * .06, Math.sin(t * .27 + 1) * .05, 0];
   const P0 = V(p[0] + dr[0], p[1] + dr[1], p[2] + dr[2]), Q0 = V(q[0], q[1], q[2]);
   // 추적 카메라: 종이비행기 / 핀을 따라감
-  const wPl = eio(lin(t, 10.0, 11.2)) * (1 - eio(lin(t, 12.2, 13.3)));
+  // 부드러운 추적: 비행기 위치를 시간 창으로 평균 내서 따라감 (방향 꺾임에 반응하지 않음)
+  const sm = x => x * x * x * (x * (x * 6 - 15) + 10);
+  const wPl = sm(lin(t, 9.8, 11.4)) * (1 - sm(lin(t, 11.9, 13.4)));
   if (wPl > 0) {
-    const u = eio(lin(t, FL0, FL1)) * .985 + .0001, pp = flight.getPointAt(u), d = flight.getTangentAt(u);
-    const cp = pp.clone().addScaledVector(d, -5.5).add(V(0, 2.2, 5.5)), ct = pp.clone().addScaledVector(d, 2.5);
+    // 곡선 위 거리 기준으로 평균 → 속도와 무관하게 일정한 거리에서 따라감
+    const u = flightU(t), avg = (a, b) => { const v = V(0, 0, 0); for (let i = 0; i < 16; i++) v.add(flight.getPointAt(clamp(u + mix(a, b, i / 15), 0, 1))); return v.multiplyScalar(1 / 16); };
+    const cp = avg(-.12, -.03).add(V(-1.2, 1.6, 4.4)), ct = avg(-.02, .06);
     P0.lerp(cp, wPl); Q0.lerp(ct, wPl);
   }
   const wPin = eio(lin(t, 19.6, 20.2)) * (1 - eio(lin(t, 20.5, 21.3)));
@@ -531,7 +537,7 @@ function update(t) {
   updDevice(PA, t); updDevice(CAR, t); updDevice(PB, t);
 
   // 오브
-  orbMat.uniforms.uT.value = t; orbMat.uniforms.uRot.value.fromArray(tumbleAt(t));
+  orbMat.uniforms.uT.value = t * SLOW; orbMat.uniforms.uRot.value.fromArray(tumbleAt(t));
   if (t < 4.3) { // 인트로: 바닥에서 튀어나옴 → 폰 화면 속으로
     const kin = back(lin(t, .7, 1.4)), kfly = eio(lin(t, 3.2, 4.0));
     const a = V(0, 3.2 + 2.2 * eo(lin(t, .7, 2.4)), 5.5), b = V(0, 5.1, .3);
@@ -549,10 +555,10 @@ function update(t) {
 
   // 종이비행기
   if (t > FL0 - .2 && t < FL1 + .1) {
-    const u = eio(lin(t, FL0, FL1)) * .985 + .0001;
+    const u = flightU(t);
     const p = flight.getPointAt(u), d = flight.getTangentAt(u);
     plane.position.copy(p); plane.lookAt(p.clone().add(d));
-    plane.rotateZ(Math.sin(u * 9) * .5);
+    plane.rotateZ(Math.sin(u * 6.28) * .22);
     plane.scale.setScalar(back(lin(t, FL0 - .2, FL0 + .25)) * (1 - eio(lin(t, FL1 - .3, FL1 + .05))) * .9 + .001);
     plane.visible = true;
   } else plane.visible = false;
@@ -639,7 +645,7 @@ function hud(t) {
   txt('에코노드 — 가족 노래 공유 서비스 / 동작 도면', M + 118, M + 52, { w: 400, size: 18, a: A * .6 });
   const fig = CALL.filter(c => t >= c[0]).length;
   txt(`FIG. ${String(fig).padStart(2, '0')}`, W - M - 4, M + 52, { w: 600, size: 20, a: A, align: 'right' });
-  txt(`${(t).toFixed(2).padStart(5, '0')} s`, W - M - 110, M + 52, { w: 400, size: 18, a: A * .5, align: 'right' });
+  txt(`${(t * SLOW).toFixed(2).padStart(5, '0')} s`, W - M - 110, M + 52, { w: 400, size: 18, a: A * .5, align: 'right' });
   // 하단 진행선
   const y = H - M - 4, x0 = M + 560, x1 = W - M - 4;
   line([[x0, y], [x1, y]], { a: .18 * A, w: 1.2 });
@@ -758,7 +764,7 @@ function dim(a, b, label, k) { // 치수선
 
 // ───────────────────────── 프레임 ─────────────────────────
 function renderFrame(f) {
-  const t = f / FPS;
+  const t = f / FPS / SLOW;
   update(t);
   scene.updateMatrixWorld(true);
   gl.render(scene, cam);
@@ -768,7 +774,7 @@ function renderFrame(f) {
 window.renderFrame = renderFrame;
 window.ready = Promise.all([texReady, document.fonts.load('400 20px P'), document.fonts.load('500 20px P'), document.fonts.load('600 20px P')]).then(() => { renderFrame(0); return true; });
 if (!location.search.includes('render')) {
-  window.ready.then(() => { const t0 = performance.now(); (function loop() { renderFrame(Math.floor((performance.now() - t0) / 1000 * FPS) % (DUR * FPS)); requestAnimationFrame(loop); })(); });
+  window.ready.then(() => { const t0 = performance.now(); (function loop() { renderFrame(Math.floor((performance.now() - t0) / 1000 * FPS) % Math.round(DUR * SLOW * FPS)); requestAnimationFrame(loop); })(); });
 }
 </script>
 </body></html>

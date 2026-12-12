@@ -1,5 +1,5 @@
-// 사용법:  node v6/render.js shots 1.0 5.2 ...  → v6/shots/*.png
-//          node v6/render.js video out.mp4       → 32초 전체 MP4 (v6/music.wav 포함)
+// 사용법:  node v6/render.js shots 1.0 5.2 ...  → v6/shots/*.png (장면 시간 기준)
+//          node v6/render.js video out.mp4       → 48초 전체 MP4 (v6/music.wav 포함)
 const { chromium } = require('playwright');
 const http = require('http'), fs = require('fs'), path = require('path');
 const { spawn } = require('child_process');
@@ -22,10 +22,10 @@ const serve = () => new Promise(res => { const s = http.createServer((q, r) => {
   const grab = async (f, q) => Buffer.from((await page.evaluate(([f, q]) => { window.renderFrame(f); return document.getElementById('c').toDataURL(q ? 'image/jpeg' : 'image/png', q || undefined); }, [f, q])).split(',')[1], 'base64');
   if (mode === 'shots') {
     const dir = path.join(__dirname, 'shots', process.env.SET || 'a'); fs.mkdirSync(dir, { recursive: true });
-    for (const s of args) fs.writeFileSync(path.join(dir, `t${s.padStart(5, '0')}.png`), await grab(Math.round(parseFloat(s) * 30)));
+    for (const s of args) fs.writeFileSync(path.join(dir, `t${s.padStart(5, '0')}.png`), await grab(Math.round(parseFloat(s) * 30 * 1.5)));
   } else {
     const outp = args[0] || path.join(__dirname, 'echonod_v6_sketch.mp4');
-    const from = +(args[1] || 0), to = +(args[2] || 960);
+    const from = +(args[1] || 0), to = +(args[2] || 1440);
     const ff = spawn('ffmpeg', ['-y', '-v', 'error', '-f', 'image2pipe', '-framerate', '30', '-i', '-',
       ...(args[1] ? [] : ['-i', path.join(__dirname, 'music.wav')]), '-c:v', 'libx264', '-preset', 'medium', '-crf', '16', '-pix_fmt', 'yuv420p',
       ...(args[1] ? [] : ['-c:a', 'aac', '-b:a', '192k', '-shortest']), '-movflags', '+faststart', outp], { stdio: ['pipe', 'inherit', 'inherit'] });

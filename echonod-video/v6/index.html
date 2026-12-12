@@ -262,7 +262,7 @@ function updDevice(dev, t) {
     P.sock.visible = k > .002;
     P.face.uniforms.spin.value = o.spin ? (t - o.t0) * o.spin * (o.circle ? 1 : 0) : 0;
     P.face.uniforms.op.value = clamp(k * 3) * (o.alpha ?? 1);
-    P.m.visible = k > .002;
+    P.m.visible = k > .002 && !o.ghost;
     P.sh.position.set(P.base.x + off.x + .05 * lift, P.base.y + off.y - .1 * lift - .05, P.base.z + .012);
     P.sh.material.uniforms.op.value = clamp(k) * .3 * (o.alpha ?? 1);
     P.sh.material.uniforms.blur.value = .06 + .14 * Math.max(lift, 0);
@@ -347,10 +347,11 @@ const pSend = pop(PA, 19, 711.5, 332, 49, { t0: 8.55, t1: 9.4, lift: 1.7, rad: 1
 const pToast = pop(PA, 135, 596, 216, 31, { socket: false, t0: 9.4, t1: 10.9, lift: 2.4, rad: 15.5, scale: 1.55, seq: [[0, 'app_toast']] });
 
 // 차 : 탄다 / 남긴다
-const pOrbC = pop(CAR, 720, 75, 160, 160, { t0: 13.8, t1: 16.55, lift: .9, rad: 80, edge: .5, scale: 1.1, bump: [14.15, 14.6, 15.05, 15.5, 15.95] });
+// 차 화면 속 구: 화면 자리는 빈 홈만 남기고, 앱과 같은 3D 그라데이션 구가 앞으로 튀어나옴
+const pOrbC = pop(CAR, 720, 75, 160, 160, { t0: 13.8, t1: 16.55, lift: .9, rad: 80, ghost: true });
 const names = { 성훈: [814, 14.15], 민서: [673, 14.6], 정은: [744, 15.05], 민호: [885, 15.5] };
-for (const [n, [x, tt]] of Object.entries(names)) pop(CAR, x - 5, 266, 52, 27, { t0: tt, t1: 16.55, lift: 1.4, rad: 13.5, scale: 1.15, settle: { t: tt + .45, to: .25 } });
-pop(CAR, 660, 304, 280, 28, { t0: 14.15, t1: 16.55, lift: .35, rad: 14, edge: 0, scale: 1.1 });
+for (const [n, [x, tt]] of Object.entries(names)) pop(CAR, x - 5, 266, 52, 27, { t0: tt, t1: 16.55, lift: 1.4, rad: 13.5, scale: 1.15, out: 0, ph: 0, settle: { t: tt + .45, to: .25 } });
+pop(CAR, 660, 304, 280, 28, { t0: 14.15, t1: 16.55, lift: .35, out: 0, rad: 14, edge: 0, scale: 1.1 });
 const pNP = pop(CAR, 1216, 11, 371, 378, { t0: 16.8, t1: 19.95, lift: 1.1, rad: 16, scale: 1.04 });
 const pCover = pop(CAR, 1343, 87, 116, 116, { t0: 17.0, t1: 19.95, lift: 2.3, rad: 58, edge: .6, scale: 1.12, spin: -1.2, circle: 1 });
 pop(CAR, 98, 11, 400, 47, { t0: 16.85, t1: 17.7, lift: .8, rad: 12 });
@@ -389,6 +390,25 @@ function tumbleAt(t) {
   return tum.M;
 }
 const orb = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 3.2), orbMat); orb.renderOrder = 10; scene.add(orb);
+// 차량 탑승 구 (demo-car의 boot sphere 규칙 그대로): 아무도 없으면 투명한 유리, 탄 사람 색으로 차오르고 한 명씩 섞임
+const carOrbMat = orbMat.clone();
+Object.assign(carOrbMat.uniforms, { uSeed: { value: 1.3 }, uWash: { value: .6 }, uBiteOn: { value: 0 }, uYw: { value: 0 },
+  uC: { value: [0, 1, 2, 3].map(() => new THREE.Vector3(.93, .92, .96)) }, uRot: { value: new THREE.Matrix3() } });
+const carOrb = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 3.2), carOrbMat); carOrb.renderOrder = 11; scene.add(carOrb);
+const hexV = h => { const c = new THREE.Color(h); return [c.r, c.g, c.b].map(v => Math.pow(v, 1 / 2.2)); };
+const BOARD = [[14.15, '#3F6BFF'], [14.6, '#9B4AEF'], [15.05, '#FF377A'], [15.5, '#FFFD71']]; // 성훈 · 민서 · 정은 · 민호
+function carOrbState(t) { // 색 보간을 프레임 단위로 결정적으로 시뮬레이션
+  const GL = [.93, .92, .96], cur = [GL, GL, GL, GL].map(c => c.slice()), tm = orbTumble(2.1, .5), dt = 1 / 60;
+  for (let x = 13.0; x < t; x += dt) {
+    const rid = BOARD.filter(b => b[0] <= x).map(b => hexV(b[1])), last = BOARD.filter(b => b[0] <= x).pop();
+    let tg = [GL, GL, GL, GL];
+    if (rid.length) { const fresh = x - last[0] < .9 / SLOW, nw = rid[rid.length - 1];
+      tg = fresh && rid.length > 1 ? [nw, nw, nw, rid[rid.length - 2]] : [0, 1, 2, 3].map(i => rid[i % rid.length]); }
+    const k = 1 - Math.exp(-dt * SLOW * 2.6); cur.forEach((c, i) => c.forEach((v, j) => c[j] = v + (tg[i][j] - v) * k));
+    tm.step(dt * SLOW);
+  }
+  return { cur, M: tm.M };
+}
 
 // ───────────────────────── 종이비행기 ─────────────────────────
 const plane = new THREE.Group(); scene.add(plane);
@@ -552,6 +572,19 @@ function update(t) {
     orbMat.uniforms.uOp.value = 1; orb.visible = true;
   } else orb.visible = false;
   orb.quaternion.copy(cam.quaternion); // 항상 카메라를 향함 (구는 셰이더 안에서 3D로 굴러감)
+  // 차 탑승 구
+  const kc = back(lin(t, 13.8, 14.3)) * (1 - eio(lin(t, 16.5, 16.9)));
+  carOrb.visible = kc > .002;
+  if (carOrb.visible) {
+    const st = carOrbState(t);
+    st.cur.forEach((c, i) => carOrbMat.uniforms.uC.value[i].set(c[0], c[1], c[2]));
+    carOrbMat.uniforms.uRot.value.fromArray(st.M); carOrbMat.uniforms.uT.value = t * SLOW;
+    let pulse = 0; for (const [bt] of BOARD) pulse += Math.sin(Math.PI * lin(t, bt, bt + .45));
+    const base = CAR.px(800, 155, 0).applyMatrix4(CAR.g.matrixWorld);
+    carOrb.position.set(base.x, base.y + .15 * kc, base.z + kc * (1.9 + .5 * pulse) + Math.sin(t * 2) * .06);
+    carOrb.scale.setScalar(Math.max(.001, kc * (.92 + .1 * pulse)));
+    carOrbMat.uniforms.uOp.value = 1; carOrb.quaternion.copy(cam.quaternion);
+  }
 
   // 종이비행기
   if (t > FL0 - .2 && t < FL1 + .1) {
@@ -617,7 +650,7 @@ const CALL = [
   [7.85, 8.75, () => popCorners(pMsg)[0], '03', '한마디 담기', '“아빠, 출근길에 들어봐요”', -330, -150],
   [8.75, 9.4, () => popCorners(pSend)[1], '04', '건네기', '노래가 아빠의 차로 가요', 170, -120],
   [9.55, 10.85, () => popCorners(pToast)[1], '05', '건넸어요', '', 150, -110],
-  [13.95, 16.5, () => devW(CAR, 880, 110, .9), '06', '탑승 인식', '누가 탔는지 차가 알아봐요', 260, -170],
+  [13.95, 16.5, () => carOrb.localToWorld(V(.75, .55, 0)), '06', '탑승 인식', '누가 탔는지 차가 알아봐요', 260, -170],
   [16.95, 17.6, () => popCorners(pNP)[0], '07', '지금 재생 중', '가족이 건넨 노래가 흘러요', -320, -130],
   [17.65, 18.45, () => pLike.m.getWorldPosition(V()), '08', '좋아요', '좋아한 곡에 담아요', 170, -150],
   [18.6, 19.75, () => pin.visible ? pin.localToWorld(V(0, 1.4, 0)) : pLeave.m.getWorldPosition(V()), '09', '이 자리에 노래 남기기', '지금 이 장소에 노래가 남아요', -380, -150],

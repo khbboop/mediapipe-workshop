@@ -282,7 +282,7 @@ function phoneBody(dev, t0) {
   const bw = 3.7 + .36, bh = 8.02 + .36, br = .55;
   const ex = new THREE.ExtrudeGeometry(roundShape(bw, bh, br), { depth: .36, bevelEnabled: false, curveSegments: 10 });
   ex.translate(0, 0, -.36);
-  const body = new THREE.Mesh(ex, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .85, transparent: true, opacity: 0 }));
+  const body = new THREE.Mesh(ex, new THREE.MeshStandardMaterial({ color: 0x16131E, roughness: .6, transparent: true, opacity: 0 }));
   dev.g.add(body); dev.body = body;
   sketch(rrect(bw, bh, br, .002), { parent: dev.g, t0, dur: 1.2, w: 2 });
   sketch(rrect(bw, bh, br, -.36), { parent: dev.g, t0: t0 + .25, dur: 1.2, w: 1.2, op: .45 });

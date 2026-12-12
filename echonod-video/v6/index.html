@@ -252,7 +252,7 @@ function updDevice(dev, t) {
     const wob = clamp(Math.max(lift, 0) / 1.2) * k;
     tE.set((o.rx || 0) * k - od.y * .25 * wob + Math.sin(t * 1.7 + P.ph) * .1 * wob, (o.ry || 0) * k + od.x * .35 * wob + Math.sin(t * 1.3 + P.ph * 2) * .12 * wob, (o.rz || 0) * k + Math.sin(t * 1.1 + P.ph) * .05 * wob);
     tQ2.setFromEuler(tE);
-    P.m.quaternion.identity().slerp(tQ1, P.f * clamp(k) * clamp(Math.max(lift, 0) / .6)).multiply(tQ2);
+    P.m.quaternion.identity(); // 기울임 없이 화면과 평행하게만 튀어나옴
     const kk = clamp(k * 3) * (o.alpha ?? 1);
     P.side.opacity = kk; P.lf.material.opacity = .9 * kk; P.lb.material.opacity = .45 * kk;
     P.face.uniforms.glint.value = mix(-.4, 1.5, lin(t, o.t0 + .05, o.t0 + .75));

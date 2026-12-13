@@ -51,7 +51,7 @@ const out = document.getElementById('c');
 const ctx = out.getContext('2d');
 
 // ───────────────────────── 텍스처 ─────────────────────────
-const TEX_NAMES = ['app_home', 'app_cloud', 'app_sheet0', 'app_sheet1', 'app_sheet2', 'app_toast', 'app_pl', 'app_pl_card', 'app_lib', 'app_cloud_empty',
+const TEX_NAMES = ['app_home', 'app_cloud', 'app_sheet0', 'app_sheet1', 'app_sheet2', 'app_toast', 'app_pl', 'app_pl_card', 'app_lib', 'app_cloud_empty', 'app_after',
   'car_logo', 'car_k0', 'car_k1', 'car_k2', 'car_k3', 'car_k4', 'car_k5', 'car_map', 'car_like0', 'car_like1', 'car_like2',
   'car_pin0', 'car_pin1', 'car_pin2', 'car_ring'];
 const TEX = {};
@@ -62,7 +62,7 @@ const SEQN = 90, SEQ_T0 = 3.95, seqImgs = [];
 TEX.SEQ = new THREE.Texture(); TEX.SEQ.colorSpace = THREE.SRGBColorSpace; TEX.SEQ.minFilter = THREE.LinearFilter; TEX.SEQ.generateMipmaps = false;
 const seqReady = Promise.all([...Array(SEQN)].map((_, i) => new Promise(res => { const im = new Image(); im.onload = () => im.decode().then(res, res); im.src = `ui/tiles/f${String(i).padStart(3, '0')}.jpg`; seqImgs[i] = im; })));
 let seqCur = -1;
-function updSeq(t) { const i = clamp(Math.floor((t - SEQ_T0) * SLOW * 30), 0, SEQN - 1); if (i !== seqCur) { seqCur = i; TEX.SEQ.image = seqImgs[i]; TEX.SEQ.needsUpdate = true; } }
+function updSeq(t) { const i = clamp(5 + Math.floor((t - SEQ_T0) * SLOW * 30), 5, SEQN - 1); /* 앞 5프레임(심볼→글자 튐) 생략: 실제 앱 순서 그대로 글자 → 심볼 */ if (i !== seqCur) { seqCur = i; TEX.SEQ.image = seqImgs[i]; TEX.SEQ.needsUpdate = true; } }
 const texReady = Promise.all(TEX_NAMES.map(n => new Promise(res => loader.load(`ui/${n}.png`, tx => {
   tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = maxAniso; tx.minFilter = THREE.LinearMipmapLinearFilter;
   TEX[n] = tx; res();
@@ -191,7 +191,7 @@ function shMat(w, h) {
 function seqAt(seq, t, xf = .2) {
   let i = 0; while (i + 1 < seq.length && t >= seq[i + 1][0]) i++;
   const cur = seq[i][1];
-  if (i + 1 < seq.length) { const k = lin(t, seq[i + 1][0] - xf, seq[i + 1][0]); if (k > 0) return [cur, seq[i + 1][1], eio(k)]; }
+  if (i + 1 < seq.length) { const k = lin(t, seq[i + 1][0] - (seq[i + 1][2] ?? xf), seq[i + 1][0]); if (k > 0) return [cur, seq[i + 1][1], eio(k)]; }
   return [cur, cur, 0];
 }
 function makeDevice(o) {
@@ -253,7 +253,7 @@ function updDevice(dev, t) {
       P.face.uniforms.wipe.value = 1; P.face.uniforms.mixv.value = mix(w.from, w.to, lin(t, w.t0, w.t1)); }
     const LF = (o.lift ?? 1) * 1.45;
     let lift = LF * k;
-    if (o.press) lift -= .35 * Math.sin(Math.PI * lin(t, o.press, o.press + .28)) * LF * .6;
+    if (o.press) lift -= (o.pressK ?? .35) * Math.sin(Math.PI * lin(t, o.press, o.press + .28)) * LF * .6;
     if (o.settle) lift = mix(lift, LF * o.settle.to * kin * (1 - kout), eio(lin(t, o.settle.t, o.settle.t + .5)));
     if (o.bump) for (const bt of o.bump) lift += .7 * Math.sin(Math.PI * lin(t, bt, bt + .45)) * kin * (1 - kout);
     const bob = Math.sin(t * 2.1 + P.ph) * .09 * k;
@@ -285,7 +285,7 @@ function updDevice(dev, t) {
     P.sh.position.set(P.base.x + off.x + .05 * lift, P.base.y + off.y - .1 * lift - .05, P.base.z + .012);
     P.sh.material.uniforms.op.value = clamp(k) * .3 * (o.alpha ?? 1);
     P.sh.material.uniforms.blur.value = .06 + .14 * Math.max(lift, 0);
-    P.sh.visible = P.m.visible;
+    P.sh.visible = P.m.visible && !o.noShadow;
   }
 }
 // 폰 본체
@@ -306,11 +306,11 @@ function phoneBody(dev, t0) {
 
 // ───────────────────────── 기기 배치 ─────────────────────────
 const PA = makeDevice({ pos: V(0, 5, 0), SW: 370, SH: 802, s: .01, rad: .45, z0: 0,
-  seq: [[0, 'app_home'], [SEQ_T0 + .05, 'SEQ'], [5.75, 'app_sheet0'], [6.7, 'app_sheet1'], [8.45, 'app_sheet2'], [9.35, 'app_toast']] });
+  seq: [[0, 'app_home'], [SEQ_T0 + .05, 'SEQ'], [6.3, 'app_sheet0'], [6.7, 'app_sheet1'], [8.45, 'app_sheet2'], [9.35, 'app_after'], [10.3, 'app_toast', .9]] });
 phoneBody(PA, 1.0);
 blob(0, .6, 7, 4, .14);
 const PB = makeDevice({ pos: V(66, 5, 0), SW: 370, SH: 802, s: .01, rad: .45, z0: 0,
-  seq: [[0, 'app_lib'], [22.05, 'app_pl'], [23.3, 'app_cloud'], [23.9, 'app_cloud_empty']] });  // 타일이 폰 밖으로 빠져나가면 화면은 비워짐
+  seq: [[0, 'app_lib'], [22.05, 'app_pl'], [23.3, 'app_cloud'], [24.4, 'app_cloud_empty', .25]] });  // 카메라가 다가가면 화면 속 점이 입체 점으로 바뀜
 phoneBody(PB, 19.0);
 blob(66, .6, 7, 4, .14);
 const CAR = makeDevice({ pos: V(34, 3.9, -2), SW: 1600, SH: 400, s: .01, rad: .22, z0: 0,
@@ -348,12 +348,12 @@ blob(34, -1, 30, 10, .08);
 
 // ───────────────────────── 팝아웃 정의 ─────────────────────────
 // 폰 A : 건넨다
-pop(PA, 133, 647, 217, 50, { t0: 4.7, t1: 5.75, lift: .9, rad: 25, out: 0, seq: [[0, 'app_cloud']] });                       // 가족 색 버튼 도크
-const pBlue = pop(PA, 188, 652, 40, 40, { t0: 4.9, t1: 5.75, lift: 2.0, rad: 20, scale: 1.35, press: 5.38, out: 0, seq: [[0, 'app_cloud']] });
-pop(PA, 0, 149, 370, 653, { t0: 5.7, t1: 6.25, lift: .9, rad: 22, socket: false, from: [0, -3.5], edge: .6, seq: [[0, 'app_sheet0']] });
+pop(PA, 133, 647, 217, 50, { t0: 4.7, t1: 5.5, outDur: .3, lift: .9, rad: 25, out: 0, ph: 0, scale: 1, seq: [[0, 'app_cloud']] });                       // 가족 색 버튼 도크
+const pBlue = pop(PA, 188, 652, 40, 40, { t0: 4.7, t1: 5.5, outDur: .3, lift: .9 + .015 / 1.45, rad: 20, scale: 1, ph: 0, press: 5.38, pressK: 0, out: 0, socket: false, noShadow: true, seq: [[0, 'app_cloud']] }); // 도크와 한 몸: 눌리는 모션만
+pop(PA, 0, 149, 370, 653, { t0: 5.8, t1: 6.35, lift: .9, rad: 22, socket: false, from: [0, -3.5], edge: .6, seq: [[0, 'app_sheet0']] });
 const rows = [];
-for (let i = 0; i < 7; i++) {
-  rows.push(pop(PA, 18.9, 226.7 + 56.45 * i, 332, 56, { t0: 6.05 + (i ? .1 : 0), t1: i ? 7.35 : 7.7, lift: i ? .6 : 2.1, out: 0, ph: 0, rad: 10,
+for (let i = 0; i < 6; i++) { // 마지막 줄(한마디 예시와 겹침)은 화면 속에 둠
+  rows.push(pop(PA, 18.9, 226.7 + 56.45 * i, 332, 56, { t0: 6.15 + (i ? .1 : 0), t1: i ? 7.35 : 7.7, lift: i ? .6 : 2.1, out: 0, ph: 0, rad: 10,
     rz: (i % 2 ? .05 : -.05) * (i ? 1 : 0), rx: i ? .1 : 0, scale: i ? 1.02 : 1.14,
     press: i ? 0 : 6.62, socket: false, seq: [[0, 'app_sheet0'], [6.75, 'app_sheet1']], settle: i ? { t: 6.6, to: .35 } : null }));
 }
@@ -451,7 +451,7 @@ const pin = new THREE.Group(); scene.add(pin);
 const NDOT = 202;
 const dotCols = [FAM.pink, FAM.blue, '#FFE95A', FAM.purple];
 const dots = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 14, 10), new THREE.MeshStandardMaterial({ roughness: .5 }), NDOT);
-dots.renderOrder = 2;
+dots.renderOrder = 2; dots.frustumCulled = false;
 scene.add(dots);
 const D = [];
 {
@@ -465,7 +465,7 @@ const D = [];
     dots.setColorAt(i, new THREE.Color(dotCols[c]));
   }
 }
-const ORB_END = V(66, 9.1, 3);
+const ORB_END = V(66, 9.1, -22);
 const tmpM = new THREE.Matrix4(), tmpQ = new THREE.Quaternion(), tmpS = new THREE.Vector3();
 
 // ───────────────────────── 카메라 (멈추지 않는 경로) ─────────────────────────
@@ -490,9 +490,10 @@ const CAM = [ // 구간마다 한 방향으로만 천천히 흐르게 (왔다갔
   [XB, [65.93, 6.75, 2.7], [65.93, 6.75, 0], 40, 0],    // 폰 B 지도에서 같은 크기로 이어받아 줌아웃
   [21.6, [69, 6.4, 12.4], [66, 5.4, 0], 41, -.015],
   [23.4, [66.4, 5.6, 12.4], [66, 5.1, 0], 42, 0],
-  [25.2, [62.5, 6.6, 13.2], [66, 5.6, 1], 47, .015],
-  [27.0, [65.4, 9.2, 17.6], [66, 7.3, 3], 45, .005],
-  [32.0, [66.3, 9.2, 21.0], [66.1, 7.0, 3], 40, 0],
+  [24.45, [66, 5.05, 2.1], [66, 5.05, -5], 42, 0],     // 홈 화면 점 구름으로 다가감
+  [25.1, [66, 5.4, -2.4], [66, 6.6, -14], 44, 0],      // 화면을 통과해 폰 속으로
+  [27.0, [66.2, 8.7, -3.2], [66.1, 7.6, -22], 45, 0],
+  [32.0, [66.3, 9.2, -4], [66.1, 7.0, -22], 40, 0],
 ];
 function hermite(keys, idx, t) { // 시간 키 기반 Catmull-Rom (멈추지 않게)
   let i = 0; while (i + 2 < keys.length && t > keys[i + 1][0]) i++;
@@ -534,11 +535,13 @@ const RINGN = 7, RP = BAR / 2;
 const rings = [];
 for (let i = 0; i < RINGN; i++) { const l = sketch(circle(1, 128), { w: 1.3, op: .4 }); l.userData.ring = 1; rings.push(l); }
 function focusAt(t) {
+  if (t < 4.0) { const k = eio(lin(t, 3.2, 4.0)); return V(0, 0, mix(5.5, 1, k)); } // 처음 구가 뜬 자리
   if (t < 11) return V(0, 0, 1);
   if (t < 13) { const k = eio(lin(t, 11, 13)); return V(mix(0, 34, k), 0, mix(1, 0, k)); }
   if (t < 20) return V(34, 0, 0);
   if (t < 21.2) { const k = eio(lin(t, 20, 21.2)); return V(mix(34, 66, k), 0, mix(0, 1, k)); }
-  return V(66, 0, 1);
+  if (t < 25) return V(66, 0, 1);
+  const k = eio(lin(t, 25, 26.5)); return V(66, 0, mix(1, ORB_END.z, k));
 }
 function updRings(t) {
   const n = Math.floor(t / RP);
@@ -562,8 +565,7 @@ function update(t) {
   CAR.op = eio(lin(t, 12.95, 13.3)); CAR.body.material.opacity = eio(lin(t, 12.3, 13.0));
   PB.op = eio(lin(t, 19.9, 20.3)); PB.body.material.opacity = eio(lin(t, 19.8, 20.2));
   // 폰 B는 마지막에 팝 하고 사라짐
-  const pbOut = eio(lin(t, 26.2, 27.1));
-  PB.g.scale.setScalar(1 - pbOut * .999); PB.g.position.y = 5 - pbOut * 2; PB.g.rotation.y = pbOut * .6;
+  PB.g.visible = t < 24.6 && cam.position.z > .15; // 카메라가 화면을 통과하면 폰은 등 뒤로
   // 폰 A 살짝 떠 있음
   PA.g.position.y = 5 + Math.sin(t * 1.3) * .06; PA.g.rotation.y = Math.sin(t * .4) * .05;
   CAR.g.rotation.y = Math.sin(t * .5) * .01;
@@ -621,20 +623,17 @@ function update(t) {
   } else pin.visible = false;
 
   // 점: 폰 B에서 터져나오고 → 엔딩 오브로 모임
-  const dShow = lin(t, 23.75, 23.9) * (t < 27.1 ? 1 : 0);
+  const dShow = lin(t, 24.15, 24.4) * (t < 27.1 ? 1 : 0);
   dots.visible = dShow > 0;
   if (dots.visible) {
     D.forEach((d, i) => {
-      const kb = eo(lin(t, 23.9 + d.del, 25.1 + d.del));
+      // 화면 속 점 → 카메라가 들어가면 폰 속 공간으로 깊게 펼쳐짐
+      const kb = eo(lin(t, 24.6, 25.25 + d.del * .4)); // 카메라가 화면을 통과하는 순간부터 깊이로 펼쳐짐
       const kc = eio(lin(t, 25.6 + d.cd * .4, 26.55 + d.cd * .3));
-      const ang = kb * (1.2 + d.ph * .2) + t * .25 * kb;
-      tmpV.copy(d.dir).multiplyScalar(d.dist * kb);
-      const ca = Math.cos(ang * .5), sa = Math.sin(ang * .5);
-      const x = tmpV.x * ca - tmpV.z * sa, z = tmpV.x * sa + tmpV.z * ca;
-      const p = V(d.st.x + x, d.st.y + tmpV.y + Math.sin(t * 2 + d.ph) * .15 * kb, d.st.z + Math.abs(z) + .05);
+      const p = V(d.st.x + ((d.st.x - 66) * 1.6 + d.dir.x * 2.2) * kb, d.st.y + ((d.st.y - 5) * 1.6 + (d.dir.y - .1) * 1.8) * kb + Math.sin(t * 2 + d.ph) * .12 * kb, d.st.z - (3.5 + d.dist * 1.5) * kb);
       const gR = 1.15 * (1 - eio(lin(t, 26.55, 27.0)));  // 먼저 구 모양으로 모였다가 하나로 합쳐짐
       p.lerp(tmpV.copy(d.dir).multiplyScalar(gR).add(ORB_END), kc);
-      const s = d.sz * (kb > 0 ? 1 + kb * .4 : .8) * (1 - kc * .35) * dShow * (1 - lin(t, 26.75, 27.05));
+      const s = d.sz * (1 + kb * 1.4) * (1 - kc * .35) * clamp((cam.position.z - p.z - .1) / .5) * dShow * (1 - lin(t, 26.75, 27.05));
       tmpM.compose(p, tmpQ, tmpS.set(s, s, s)); dots.setMatrixAt(i, tmpM);
     });
     dots.instanceMatrix.needsUpdate = true;
@@ -656,7 +655,7 @@ function partial(pts, k) { // 선을 k(0..1)만큼만
 // 콜아웃: [t0, t1, 기준점 함수, 번호, 제목, 설명, dx, dy]
 // 콜아웃: [시작, 끝, 기준점, 번호(자동), 제목, 설명, 기기]. 라벨은 기기·팝아웃 바깥의 빈 배경에만, 방향은 한 번 정하면 고정
 const CALL = [
-  [4.95, 5.85, () => pBlue.m.getWorldPosition(V()), '', '가족 고르기', '건넬 사람의 색을 눌러요', PA],
+  [4.95, 5.5, () => pBlue.m.getWorldPosition(V()), '', '가족 고르기', '건넬 사람의 색을 눌러요', PA],
   [7.85, 8.75, () => popCorners(pMsg)[0], '', '한마디 담기', '“아빠, 출근길에 들어봐요”', PA],
   [13.95, 16.5, () => carOrb.localToWorld(V(.75, .55, 0)), '', '탑승 인식', '누가 탔는지 차가 알아봐요', CAR, { gap: 120 }],
   [17.0, 17.6, () => popCorners(pNP)[1], '', '지금 재생 중', '가족이 건넨 노래가 흘러요', CAR],

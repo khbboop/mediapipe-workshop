@@ -107,7 +107,7 @@ function rrect(w, h, r, z = 0, cx = 0, cy = 0, n = 10) { // 둥근 사각형 외
 }
 function circle(r, n = 96, f = (x, y) => V(x, 0, y)) { const p = []; for (let i = 0; i <= n; i++) { const a = i / n * Math.PI * 2; p.push(f(Math.cos(a) * r, Math.sin(a) * r)); } return p; }
 function pinPts(w, h, z = 0, n = 40) { // 지도 위치 핀 외곽선 (원 + 뾰족한 꼬리), w×h 상자 기준
-  const r = w * .46, c = h / 2 - w / 2, tip = -h / 2 + h * .02, d = c - tip, b = Math.acos(Math.min(r / d, .99));
+  const r = w * .44, c = h / 2 - w / 2, tip = -h / 2 + h * .045, d = c - tip, b = Math.acos(Math.min(r / d, .99));
   const p = [], a0 = -Math.PI / 2 + b, a1 = 3 * Math.PI / 2 - b;
   for (let i = 0; i <= n; i++) { const a = a0 + (a1 - a0) * i / n; p.push(V(Math.cos(a) * r, c + Math.sin(a) * r, z)); }
   p.push(V(0, tip, z)); p.push(p[0].clone()); return p;
@@ -256,7 +256,7 @@ function updDevice(dev, t) {
     if (o.press) lift -= (o.pressK ?? .35) * Math.sin(Math.PI * lin(t, o.press, o.press + .28)) * LF * .6;
     if (o.settle) lift = mix(lift, LF * o.settle.to * kin * (1 - kout), eio(lin(t, o.settle.t, o.settle.t + .5)));
     if (o.bump) for (const bt of o.bump) lift += .7 * Math.sin(Math.PI * lin(t, bt, bt + .45)) * kin * (1 - kout);
-    const bob = Math.sin(t * 2.1 + P.ph) * .09 * k;
+    const bob = Math.sin(t * 2.1 + P.ph) * (o.bob ?? .09) * k;
     const sc = 1 + ((o.scale ?? 1.06) - 1) * k - (o.press ? .1 * Math.sin(Math.PI * lin(t, o.press, o.press + .28)) : 0);
     P.lift = lift; P.k = k;
     const off = o.off ? V(o.off[0] * k, o.off[1] * k, 0) : V(0, 0, 0);
@@ -266,7 +266,7 @@ function updDevice(dev, t) {
     off.addScaledVector(od, outA);
     if (o.from) { const f = 1 - eo(lin(t, o.t0, o.t0 + (o.inDur || .5))); off.x += o.from[0] * f; off.y += o.from[1] * f; }
     P.m.position.set(P.base.x + off.x, P.base.y + off.y, P.base.z + .02 + lift + bob);
-    P.m.scale.setScalar(sc);
+    P.m.scale.setScalar(o.grow ? sc * Math.max(.001, mix(.25, 1, kin)) : sc);
     // 화면에서 떨어져 나오면 카메라 쪽으로 몸을 돌리고, 제각각 흔들림
     const lp = dev.g.worldToLocal(cam.position.clone());
     tM4.lookAt(lp, P.m.position, UPV); tQ1.setFromRotationMatrix(tM4);
@@ -275,7 +275,7 @@ function updDevice(dev, t) {
     tQ2.setFromEuler(tE);
     P.m.quaternion.identity(); // 기울임 없이 화면과 평행하게만 튀어나옴
     const kk = clamp(k * 3) * (o.alpha ?? 1);
-    P.side.opacity = kk; P.lf.material.opacity = .22 * kk; P.lb.material.opacity = 0; P.lb.visible = false;
+    P.side.opacity = kk; P.lf.material.opacity = .22 * kk; P.lf.visible = !o.noLine; P.lb.material.opacity = 0; P.lb.visible = false;
     P.face.uniforms.glint.value = mix(-.4, 1.5, lin(t, o.t0 + .05, o.t0 + .75));
     P.sock.material.opacity = (o.hole != null ? clamp(k * 8) : .55 * clamp(k * 2)) * (o.alpha ?? 1); P.sl.material.opacity = (o.hole != null ? .16 : .3) * clamp(k * 2);
     P.sock.visible = k > .002;
@@ -385,6 +385,20 @@ const pLike = pop(CAR, 1528, 200, 49, 49, { t0: 17.5, t1: 18.45, lift: 1.1, rad:
 const pLeave = pop(CAR, 1528, 327, 49, 49, { t0: 18.45, t1: 19.3, lift: 1.1, rad: 24.5, scale: 1.4, press: 18.8, out: 0, seq: [[0, 'car_pin0'], [18.85, 'car_pin2']] });
 pop(CAR, 1130, 334, 470, 60, { t0: 19.85, t1: 20.6, lift: 1.6, rad: 18, scale: 1.1, edge: .4, socket: false, seq: [[0, 'car_ring']] });
 
+// 차 지도 위로 폰 B 지도 조각이 가장자리부터 부드럽게 스며듦 → 디졸브 순간 두 화면이 똑같아 이음매가 보이지 않음
+const mapPatch = (() => {
+  const x0 = 0, x1 = 370, y0 = 118, y1 = 338, w = (x1 - x0) * .01, h = (y1 - y0) * .01;
+  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false,
+    uniforms: { map: { value: null }, r: { value: new THREE.Vector4(x0 / 370, 1 - y1 / 802, (x1 - x0) / 370, (y1 - y0) / 802) }, op: { value: 0 }, size: { value: new THREE.Vector2(w, h) } },
+    vertexShader: UI_VS,
+    fragmentShader: `uniform sampler2D map; uniform vec4 r; uniform float op; uniform vec2 size; varying vec2 vUv;
+      void main(){ vec4 c=texture2D(map, r.xy+vUv*r.zw); vec2 e=min(vUv,1.-vUv)*size; float f=smoothstep(0.,.35,min(e.x,e.y));
+        gl_FragColor=vec4(c.rgb, op*f);
+        #include <colorspace_fragment>
+      }` });
+  const p = new THREE.Mesh(new THREE.PlaneGeometry(w, h), m); p.renderOrder = 1;
+  p.position.copy(CAR.px(638 + (x0 + x1) / 2 - 178, 168 + (y0 + y1) / 2 - 226, .004)); CAR.g.add(p); return p;
+})();
 // 폰 B : 쌓인다
 const libPins = [[61, 165], [140, 165], [235, 190], [300, 162], [65, 226], [178, 226], [315, 210], [60, 288], [105, 292], [153, 290], [240, 275], [315, 265]];
 const rB = rng(5);
@@ -393,7 +407,7 @@ libPins.forEach(([x, y], i) => pop(PB, x - 24, y - 29, 48, 58, { t0: 20.95 + .05
 {
   const ord = libPins.map((p, i) => [i, Math.hypot(p[0] - 178, p[1] - 226)]).sort((a, b) => a[1] - b[1]);
   ord.forEach(([i], n) => { const [px, py] = libPins[i];
-    const P = pop(CAR, 638 + px - 178 - 24, 168 + py - 226 - 29, 48, 58, { t0: 19.8 + .6 * Math.sqrt(n / (ord.length - 1)), t1: 21.2, inDur: .3, lift: .12, ph: 0, pin: true, scale: 1, out: 0, socket: false, seq: [[0, 'app_lib']] });
+    const P = pop(CAR, 638 + px - 178 - 24, 168 + py - 226 - 29, 48, 58, { t0: 19.75 + .5 * Math.sqrt(n / (ord.length - 1)), t1: 21.2, inDur: .3, lift: .03, bob: 0, grow: true, noLine: true, noShadow: true, ph: 0, pin: true, scale: 1, out: 0, socket: false, seq: [[0, 'app_lib']] }); // 지도에 납작하게 → 폰 B 지도의 핀과 정확히 겹침
     P.r = PB.uv(px - 24, py - 29, 48, 58); P.face.uniforms.r1.value = P.r; P.face.uniforms.r2.value = P.r; });
 }
 pop(PB, 15, 266, 100, 72, { t0: 22.2, t1: 22.85, lift: 1.5, rad: 10, scale: 1.2 });
@@ -503,8 +517,7 @@ const CAM = [ // 구간마다 한 방향으로만 천천히 흐르게 (왔다갔
   [16.5, [34.05, 5.05, 11.8], [34.1, 4.7, -2], 42, 0],
   [17.0, [40.25, 4.4, 9.0], [40.3, 3.9, -2], 40, 0],   // 03: 재생 카드·좋아요·남기기를 화면 중앙에 줌인해서 고정
   [19.2, [40.3, 4.35, 8.8], [40.3, 3.9, -2], 40, 0],
-  [19.75, [35.2, 5.3, 12.2], [35.0, 4.3, -2], 43, 0],   // 남긴 핀이 지도에서 솟는 모습
-  [20.0, [33.2, 4.6, 7.2], [32.5, 4.15, -2], 42, 0],   // 남긴 자리로 줌인 → 지도 화면이 화면을 채움
+  [19.85, [34.6, 4.55, 5.6], [32.9, 4.2, -2], 41, 0],   // 재생 카드에서 남긴 자리 쪽으로 한 방향으로 다가감 (뒤로 빠지지 않음)
   [XA, [32.38, 4.22, .7], [32.38, 4.22, -2], 40, 0],
   [XB, [65.93, 6.75, 2.7], [65.93, 6.75, 0], 40, 0],    // 폰 B 지도에서 같은 크기로 이어받아 줌아웃
   [21.6, [69, 6.4, 12.4], [66, 5.4, 0], 41, -.015],
@@ -589,6 +602,7 @@ function update(t) {
   PA.g.position.y = 5 + Math.sin(t * 1.3) * .06; PA.g.rotation.y = Math.sin(t * .4) * .05;
   CAR.g.rotation.y = Math.sin(t * .5) * .01;
   updDevice(PA, t); updDevice(CAR, t); updDevice(PB, t); NPB.upd(t);
+  mapPatch.material.uniforms.map.value = TEX.app_lib; mapPatch.material.uniforms.op.value = eio(lin(t, 20.15, 20.45)); mapPatch.visible = t > 19.9 && t < 21;
 
   // 오브
   orbMat.uniforms.uT.value = t * SLOW; orbMat.uniforms.uRot.value.fromArray(tumbleAt(t));
@@ -631,13 +645,13 @@ function update(t) {
   } else plane.visible = false;
 
   // 핀: 지도 위에서 솟아오름 → 폰 B 지도로 날아감
-  if (t > 19.3 && t < 20.3) {
+  if (false) { // 3D 핀 대신: 남긴 노래 핀이 지도 위에 바로 떠오름 (03→04 다리)
     const base = CAR.px(638, 168, 0).applyMatrix4(CAR.g.matrixWorld);
     const rise = back(lin(t, 19.35, 19.8));
-    const lp = V(base.x, base.y - .55 + rise * .3, base.z + rise * 1.6);
+    const lp = V(base.x, base.y - .55 + rise * .3, base.z + rise * .7);
     pin.position.copy(lp);
     pin.rotation.set(Math.PI / 2 * rise, 0, 0);
-    pin.scale.setScalar(Math.max(.001, rise * (1 - eio(lin(t, 19.95, 20.25)))));  // 지도 속으로 스며듦
+    pin.scale.setScalar(Math.max(.001, .6 * rise * (1 - eio(lin(t, 19.9, 20.15)))));  // 지도 속으로 스며듦
     pin.visible = true;
   } else pin.visible = false;
 

@@ -3,7 +3,7 @@
 import numpy as np, scipy.io.wavfile as w
 from scipy.signal import butter, lfilter
 sr, d = w.read('music_base.wav'); x = d.astype(np.float64) / 32768
-S = 1.5  # 장면 시간 → 영상 시간
+S = 1.25  # 장면 시간 → 영상 시간
 rng = np.random.default_rng(9); fx = np.zeros_like(x); duck = np.ones(len(x)); T = np.arange(len(x)) / sr
 def put(sig, t0, g=1, pan=0):
     j = int(t0 * sr); L = min(len(sig), len(x) - j)
@@ -42,13 +42,13 @@ def chime(t0, fs, g=1):
 
 for H in (3.75, 13.15, 20.95, 23.9): boom(H)
 boom(8.95, .7); boom(26.25, .8)
-POPS = [.7, 4.5, 4.6, 4.7, 4.9, 5.7, *[6.05 + .06 * i for i in range(7)], 7.45, 7.53, 7.61, 7.6, 8.55, 9.4,
+POPS = [.7, 4.5, 4.6, 4.7, 4.9, 5.7, *[6.05 + .06 * i for i in range(7)], 7.45, 7.53, 7.61, 7.6, 8.55,
         13.8, 16.8, 17.0, 16.85, 16.9, 17.5, 17.95, 18.45, 18.85, 19.85, *[20.95 + .055 * i for i in range(12)],
-        21.3, 22.15, 22.2, 22.25, 23.15, 23.3, 23.38, 23.46, 23.54, 26.0]
+        22.15, 22.2, 22.25, 26.45]
 for i, t0 in enumerate(POPS): popp(t0, 480 + 90 * (i % 5), .28)
 for t0 in (5.38, 6.62, 8.95, 17.8, 18.8): tap(t0, .9)
 for k in range(13): tap(7.85 + (k + .5) * .65 / 13, .45)  # 타이핑
-whoosh(9.7, 13.2); whoosh(19.85, 21.0, .8)
+whoosh(9.7, 13.2); whoosh(20.0, 20.9, .7)
 NOTE = [(784.0, 1174.7), (880.0, 1318.5), (987.8, 1480.0), (1174.7, 1760.0)]
 for t0, fs in zip((14.15, 14.6, 15.05, 15.5), NOTE): chime(t0, fs, .9)
 chime(15.95, (1046.5, 1568.0), 1.1); chime(15.95, (1318.5, 2093.0), .7)

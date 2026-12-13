@@ -13,11 +13,11 @@ from scipy.io import wavfile
 import sys
 
 SR = 44100
-BPM = 128 / 1.5  # 영상을 1.5배 느리게 → 마디가 장면 전환에 그대로 맞음
+BPM = 128 / 1.25  # 영상을 1.25배 느리게 → 마디가 장면 전환에 그대로 맞음
 BEAT = 60 / BPM
 BAR = BEAT * 4
 OFF = 0.0  # 음악 0.65초 지점부터 사용 → 마디 2(드롭)가 영상 3.1초(다이브)에 맞음
-DUR = 48.0 + OFF
+DUR = 40.0 + OFF
 N = int(SR * DUR)
 rng = np.random.default_rng(7)
 out = np.zeros((N, 2))

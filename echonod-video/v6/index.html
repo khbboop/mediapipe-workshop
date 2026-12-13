@@ -22,8 +22,8 @@ import { LOGO } from './logo.js';
 import { ORB_FS, orbTumble } from './orb.js';
 
 // ───────────────────────── 기본값 ─────────────────────────
-// SLOW: 장면 시간을 1.5배로 늘려 재생 (영상 48초). 장면 타이밍은 그대로 32초 기준으로 적는다
-const W = 1920, H = 1080, FPS = 30, DUR = 32, SLOW = 1.5;
+// SLOW: 장면 시간을 1.25배로 늘려 재생 (영상 40초). 장면 타이밍은 그대로 32초 기준으로 적는다
+const W = 1920, H = 1080, FPS = 30, DUR = 32, SLOW = 1.25;
 const BEAT = 60 / 128, BAR = BEAT * 4;
 const INK = '#2B2433', PAPER = '#F4F5F8';
 const FAM = { pink: '#FF377A', blue: '#3F6BFF', yellow: '#FFE54A', purple: '#9B4AEF' };
@@ -81,6 +81,7 @@ function sketch(pts, o = {}) {
   const g = new LineGeometry(); g.setPositions(pts.flatMap(p => [p.x, p.y, p.z]));
   const l = new Line2(g, lmat(o)); if (o.dash) l.computeLineDistances();
   l.userData = { n: pts.length - 1, t0: o.t0 ?? -1, dur: o.dur ?? .001, out: o.out ?? 1e9, op: o.op ?? 1, ease: o.ease || eio };
+  if (!o.parent) { l.renderOrder = -10; l.material.depthWrite = false; } // 배경 투시선: 서비스 요소 위로 올라오지 않음
   (o.parent || scene).add(l); sketches.push(l); return l;
 }
 function updSketches(t) {
@@ -95,6 +96,7 @@ function segs(arr, o = {}) { // 여러 선분 [[a,b],...] 한 번에
   const g = new LineSegmentsGeometry(); g.setPositions(arr.flatMap(([a, b]) => [a.x, a.y, a.z, b.x, b.y, b.z]));
   const l = new LineSegments2(g, lmat(o)); if (o.dash) l.computeLineDistances();
   l.userData = { n: arr.length, t0: o.t0 ?? -1, dur: o.dur ?? .001, out: o.out ?? 1e9, op: o.op ?? 1, ease: o.ease || eio };
+  if (!o.parent) { l.renderOrder = -10; l.material.depthWrite = false; } // 배경 투시선: 서비스 요소 위로 올라오지 않음
   (o.parent || scene).add(l); sketches.push(l); return l;
 }
 const V = (x, y, z = 0) => new THREE.Vector3(x, y, z);
@@ -104,6 +106,13 @@ function rrect(w, h, r, z = 0, cx = 0, cy = 0, n = 10) { // 둥근 사각형 외
   p.push(p[0].clone()); return p;
 }
 function circle(r, n = 96, f = (x, y) => V(x, 0, y)) { const p = []; for (let i = 0; i <= n; i++) { const a = i / n * Math.PI * 2; p.push(f(Math.cos(a) * r, Math.sin(a) * r)); } return p; }
+function pinPts(w, h, z = 0, n = 40) { // 지도 위치 핀 외곽선 (원 + 뾰족한 꼬리), w×h 상자 기준
+  const r = w * .46, c = h / 2 - w / 2, tip = -h / 2 + h * .02, d = c - tip, b = Math.acos(Math.min(r / d, .99));
+  const p = [], a0 = -Math.PI / 2 + b, a1 = 3 * Math.PI / 2 - b;
+  for (let i = 0; i <= n; i++) { const a = a0 + (a1 - a0) * i / n; p.push(V(Math.cos(a) * r, c + Math.sin(a) * r, z)); }
+  p.push(V(0, tip, z)); p.push(p[0].clone()); return p;
+}
+function ptsShape(pts) { const s = new THREE.Shape(); pts.slice(0, -1).forEach((q, i) => i ? s.lineTo(q.x, q.y) : s.moveTo(q.x, q.y)); s.closePath(); return s; }
 function roundShape(w, h, r) {
   const s = new THREE.Shape(), x = -w / 2, y = -h / 2;
   s.moveTo(x + r, y); s.lineTo(x + w - r, y); s.quadraticCurveTo(x + w, y, x + w, y + r); s.lineTo(x + w, y + h - r);
@@ -201,24 +210,26 @@ function pop(dev, x, y, w, h, o = {}) {
   const s = dev.s, ww = w * s, hh = h * s, rad = Math.min((o.rad ?? 8) * s, ww / 2, hh / 2);
   // 두께가 있는 판(슬래브): 앞면 = 실제 UI, 옆면 = 흰 종이
   const th = o.th ?? clamp(Math.min(ww, hh) * .1, .04, .1);
-  const geo = new THREE.ExtrudeGeometry(roundShape(ww, hh, Math.max(rad, .002)), { depth: th, bevelEnabled: false, curveSegments: 14 });
+  const shp = o.pin ? ptsShape(pinPts(ww, hh)) : roundShape(ww, hh, Math.max(rad, .002));
+  const outl = (z) => o.pin ? pinPts(ww, hh, z) : rrect(ww, hh, Math.max(rad, .002), z, 0, 0, 12);
+  const geo = new THREE.ExtrudeGeometry(shp, { depth: th, bevelEnabled: false, curveSegments: 14 });
   geo.translate(0, 0, -th);
   // 튀어나온 순간의 화면으로 고정: 뒤 화면이 바뀌어도 조각은 그대로
   if (!o.seq && !o.wipe && dev.seq) { let i = 0; while (i + 1 < dev.seq.length && o.t0 + .2 >= dev.seq[i + 1][0]) i++; o.seq = [[0, dev.seq[i][1]]]; }
-  const face = uiMat(ww, hh, rad); face.uniforms.edge.value = 0;
+  const face = uiMat(ww, hh, o.pin ? 0 : rad); face.uniforms.edge.value = 0;
   const side = new THREE.MeshBasicMaterial({ color: 0xE9EAF0, transparent: true });
   const m = new THREE.Mesh(geo, [face, side]); m.renderOrder = 2;
-  const lf = new Line2(new LineGeometry().setPositions(rrect(ww, hh, Math.max(rad, .002), .004, 0, 0, 12).flatMap(p => [p.x, p.y, p.z])), lmat({ w: 1.1, fog: false }));
-  const lb = new Line2(new LineGeometry().setPositions(rrect(ww, hh, Math.max(rad, .002), -th, 0, 0, 12).flatMap(p => [p.x, p.y, p.z])), lmat({ w: 1.1, fog: false }));
+  const lf = new Line2(new LineGeometry().setPositions(outl(.004).flatMap(p => [p.x, p.y, p.z])), lmat({ w: 1.1, fog: false }));
+  const lb = new Line2(new LineGeometry().setPositions(outl(-th).flatMap(p => [p.x, p.y, p.z])), lmat({ w: 1.1, fog: false }));
   m.add(lf, lb);
   // 빠져나간 자리(소켓): 옅은 회색 + 점선
-  const sock = new THREE.Mesh(new THREE.ShapeGeometry(roundShape(ww, hh, Math.max(rad, .002)), 14), new THREE.MeshBasicMaterial({ color: 0xE4E5EC, transparent: true, opacity: 0, depthWrite: false }));
-  const sl = new Line2(new LineGeometry().setPositions(rrect(ww, hh, Math.max(rad, .002), 0, 0, 0, 12).flatMap(p => [p.x, p.y, p.z])), lmat({ w: 1.3, dash: .07, gap: .05, fog: false }));
+  const sock = new THREE.Mesh(new THREE.ShapeGeometry(shp, 14), new THREE.MeshBasicMaterial({ color: 0xE4E5EC, transparent: true, opacity: 0, depthWrite: false }));
+  const sl = new Line2(new LineGeometry().setPositions(outl(0).flatMap(p => [p.x, p.y, p.z])), lmat({ w: 1.3, dash: .07, gap: .05, fog: false }));
   sl.computeLineDistances(); sock.add(sl); sl.position.z = .002;
   const base0 = dev.px(x + w / 2, y + h / 2); sock.position.set(base0.x, base0.y, base0.z + .007); sock.renderOrder = 1;
   if (o.socket !== false) dev.g.add(sock);
   const sh = new THREE.Mesh(new THREE.PlaneGeometry(ww + 2, hh + 2), shMat(ww + 2, hh + 2));
-  sh.material.uniforms.rad.value = rad; sh.renderOrder = 1;
+  sh.material.uniforms.rad.value = o.pin ? ww / 2 : rad; sh.renderOrder = 1;
   dev.g.add(sh); dev.g.add(m);
   const P = { dev, m, sh, face, side, lf, lb, sock, sl, th, x, y, w, h, ww, hh, rad, o, base: dev.px(x + w / 2, y + h / 2), r: dev.uv(x, y, w, h), k: 0, lift: 0 };
   face.uniforms.r1.value = P.r; face.uniforms.r2.value = P.r;
@@ -365,8 +376,7 @@ pop(CAR, 1130, 334, 470, 60, { t0: 19.85, t1: 20.6, lift: 1.6, rad: 18, scale: 1
 // 폰 B : 쌓인다
 const libPins = [[61, 165], [140, 165], [235, 190], [300, 162], [65, 226], [178, 226], [315, 210], [60, 288], [105, 292], [153, 290], [240, 275], [315, 265]];
 const rB = rng(5);
-libPins.forEach(([x, y], i) => pop(PB, x - 24, y - 29, 48, 58, { t0: 20.95 + .055 * i, t1: 21.5 + .02 * i, lift: 1.3, ph: 0, rad: 12, scale: 1.25, edge: .6 }));
-pop(PB, 0, 352, 370, 44, { t0: 21.25, t1: 21.6, lift: .8, rad: 10, edge: .4 });
+libPins.forEach(([x, y], i) => pop(PB, x - 24, y - 29, 48, 58, { t0: 20.95 + .055 * i, t1: 21.5 + .02 * i, lift: 1.3, ph: 0, pin: true, scale: 1.25 }));
 pop(PB, 15, 266, 100, 72, { t0: 22.2, t1: 22.85, lift: 1.5, rad: 10, scale: 1.2 });
 pop(PB, 23, 346, 104, 104, { t0: 22.25, t1: 22.85, lift: 2.1, rad: 52, spin: 3, circle: 1, scale: 1.25, edge: .5 });
 pop(PB, 19, 385, 332, 90, { t0: 22.15, t1: 22.85, lift: .8, rad: 14, edge: .5, seq: [[0, 'app_pl_card']] });  // 시디와 겹친 부분을 비운 카드

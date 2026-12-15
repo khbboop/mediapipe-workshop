@@ -15,7 +15,7 @@ const line = (x1, y1, x2, y2, c = INK, w = 2) => `<line x1="${x1}" y1="${y1}" x2
 // 창문은 낮 유리 + 밤 불빛 두 벌로 그려요
 const WINS = [];
 function glass(x, y, w, h, opts = {}) {
-  WINS.push([x, y, w, h]);
+  WINS.push([x, y, w, h, !!opts.split]);
   const mull = opts.split ? line(x + w / 2, y, x + w / 2, y + h, INK, 2.5) : '';
   const streak = `<polygon class="reflect" points="${pts([[x + w * 0.15, y + h], [x + w * 0.45, y], [x + w * 0.6, y], [x + w * 0.3, y + h]])}"/>`;
   return `<g>${rect(x, y, w, h, 'var(--glass)', 'class="win"')}${streak}${mull}</g>`;
@@ -308,7 +308,11 @@ export function buildScene() {
   const h = house();
   const cp = carport();
   const wl = wall();
-  const glow = WINS.map(([x, y, w, hh]) => `<rect x="${x}" y="${y}" width="${w}" height="${hh}" fill="#ffd56b"/>`).join('');
+  // 불빛은 유리 안에만 (번지지 않게), 창틀 선은 그 위에 다시 그려요
+  const glow = WINS.map(([x, y, w, hh, split]) =>
+    `<rect x="${x}" y="${y + 2}" width="${w}" height="${hh - 4}" fill="url(#lamp)"/>`
+    + `<rect x="${x}" y="${y}" width="${w}" height="${hh}" fill="none" stroke="${INK}" stroke-width="${SW}"/>`
+    + (split ? line(x + w / 2, y, x + w / 2, y + hh, INK, 2.5) : '')).join('');
 
   return `
 <svg id="scene" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMax slice" xmlns="http://www.w3.org/2000/svg">
@@ -325,6 +329,10 @@ export function buildScene() {
     <linearGradient id="haze" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0" stop-color="var(--haze)" stop-opacity="0"/>
       <stop offset="1" stop-color="var(--haze)" stop-opacity=".85"/>
+    </linearGradient>
+    <linearGradient id="lamp" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff0b8"/>
+      <stop offset="1" stop-color="#f4c055"/>
     </linearGradient>
     <radialGradient id="sun-glow">
       <stop offset="0" stop-color="#fff4c0" stop-opacity="0.9"/>
@@ -392,9 +400,9 @@ export function buildScene() {
     <rect width="${W}" height="${H}" fill="#fff"/>
     <g filter="url(#to-black)"><use href="#fg"/></g>
   </mask>
-  <g id="window-glow" opacity="0" mask="url(#glow-mask)"><g filter="url(#glow)">${glow}</g></g>
+  <g id="window-glow" opacity="0" mask="url(#glow-mask)">${glow}</g>
   <!-- 내 그림: 밤에 켜지는 창문 불빛 (직접 그린 네모) -->
-  <g id="custom-glow" opacity="0" filter="url(#glow)" pointer-events="none"></g>
+  <g id="custom-glow" opacity="0" pointer-events="none"></g>
   <!-- 내 그림: 자리 맞추기 화면에서 보이는 테두리 -->
   <g id="custom-edit" style="display:none"></g>
   <!-- 종이 질감 -->
@@ -503,7 +511,7 @@ export function setCustomImage(url) {
 export function updateCustomSpots(spots, editing) {
   const wins = spots?.windows || [];
   $('custom-glow').innerHTML = wins.map(([x, y, w, h]) =>
-    `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="2" fill="#ffd56b" opacity=".92"/>`).join('');
+    `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="url(#lamp)" opacity=".9"/>`).join('');
   const c = spots?.clock, clock = $('custom-clock');
   if (c && $('custom-img').style.display !== 'none') {
     clock.style.display = '';

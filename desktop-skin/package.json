@@ -1,0 +1,24 @@
+{
+  "name": "desktop-skin",
+  "productName": "바탕화면 스킨",
+  "version": "1.0.0",
+  "description": "윈도우 바탕화면 위에 깔리는 꾸미기 스킨",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win"
+  },
+  "dependencies": {
+    "koffi": "^2.9.0"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "local.desktop-skin",
+    "files": ["main.js", "preload.js", "renderer/**/*"],
+    "win": { "target": ["nsis", "portable"] },
+    "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true }
+  }
+}

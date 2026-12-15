@@ -1,4 +1,4 @@
-import { buildScene, updateSky, updateClock, updateSnowBank, setCustomImage } from './scene.js';
+import { buildScene, updateSky, updateClock, updateSnowBank, setCustomImage, updateCustomSpots } from './scene.js';
 
 // Electron에서 실행하면 preload.js가 window.skin을 넣어 줘요.
 // 브라우저에서 열면(미리보기) 아래 대체 함수로 돌아가요.
@@ -43,9 +43,13 @@ const DEFAULT = () => ({
   dock: structuredClone(DEFAULT_DOCK),
   winterMs: 0,
   customBg: null,
+  customSpots: { windows: [], clock: null },
+  customSnow: false,
 });
 
 let state = load();
+// 내 그림 자리 맞추기 상태
+let editing = false, tool = 'win', previewNight = false, undoStack = [];
 function load() {
   try { return { ...DEFAULT(), ...JSON.parse(localStorage.getItem(KEY)) }; } catch { return DEFAULT(); }
 }
@@ -76,6 +80,7 @@ if (api.preview) {
 }
 function tick() {
   const now = new Date();
+  if (previewNight) { updateClock(now); return; }
   const h = forcedHour != null ? Number(forcedHour) : now.getHours() + now.getMinutes() / 60;
   updateSky(h);
   updateClock(now);
@@ -88,7 +93,7 @@ const WINTER_FULL = 45 * 60_000;
 let lastT = Date.now();
 setInterval(() => {
   const now = Date.now();
-  if (state.bg === 'winter' && !document.hidden) {
+  if (isSnowing() && !document.hidden) {
     state.winterMs = Math.min(WINTER_FULL, state.winterMs + (now - lastT));
     updateSnowBank(state.winterMs / WINTER_FULL);
     save();
@@ -108,7 +113,7 @@ function resize() {
 }
 addEventListener('resize', resize); resize();
 function snow() {
-  if (state.bg === 'winter') {
+  if (isSnowing()) {
     cx.clearRect(0, 0, cv.width, cv.height);
     cx.fillStyle = 'rgba(255,255,255,.9)';
     for (const f of flakes) {
@@ -304,8 +309,12 @@ function renderSettings() {
   document.body.classList.toggle('bg-winter', state.bg === 'winter');
   document.body.classList.toggle('bg-normal', state.bg !== 'winter');
   document.body.classList.toggle('mode-desktop', state.iconMode === 'desktop');
-  updateSnowBank(state.bg === 'winter' ? state.winterMs / WINTER_FULL : 0);
+  document.body.classList.toggle('bg-custom', state.bg === 'custom');
+  document.body.classList.toggle('snowing', isSnowing());
+  updateSnowBank(isSnowing() ? state.winterMs / WINTER_FULL : 0);
   setCustomImage(state.bg === 'custom' ? state.customBg : null);
+  updateCustomSpots(state.customSpots, editing);
+  document.querySelectorAll('[data-csnow]').forEach(b => b.classList.toggle('on', (b.dataset.csnow === '1') === !!state.customSnow));
   const ct = document.querySelector('.t-custom');
   ct.classList.toggle('has', !!state.customBg);
   ct.style.backgroundImage = state.customBg ? `url("${state.customBg}")` : '';
@@ -318,6 +327,8 @@ document.querySelectorAll('[data-bg]').forEach(b => b.onclick = async () => {
   if (b.dataset.bg === 'custom' && (!state.customBg || state.bg === 'custom')) {
     const url = await api.pick('bg');
     if (!url) return;
+    // 다른 그림으로 바꾸면 자리도 처음부터
+    if (state.customBg && url !== state.customBg) state.customSpots = { windows: [], clock: null };
     state.customBg = url;
   }
   if (state.bg !== b.dataset.bg) state.winterMs = 0;
@@ -332,7 +343,84 @@ function openSettings() { toggleDeskPop(false); $('#settings').classList.remove(
 function closeSettings() { $('#settings').classList.add('hidden'); }
 $('#done').onclick = closeSettings;
 addEventListener('keydown', e => {
-  if (e.key === 'Escape') { closeSettings(); closeMenu(); toggleDeskPop(false); }
+  if (e.key === 'Escape') { if (editing) return endSpots(); closeSettings(); closeMenu(); toggleDeskPop(false); }
+  if (editing && (e.ctrlKey || e.metaKey) && e.key === 'z') $('#spot-undo').click();
+});
+
+// ---------- 내 그림: 불빛 · 시계 자리 맞추기 ----------
+function isSnowing() { return state.bg === 'winter' || (state.bg === 'custom' && state.customSnow); }
+document.querySelectorAll('[data-csnow]').forEach(b => b.onclick = () => {
+  state.customSnow = b.dataset.csnow === '1'; state.winterMs = 0; save(); renderSettings();
+});
+
+const spots = () => state.customSpots || (state.customSpots = { windows: [], clock: null });
+const HINT = {
+  win: '그림 속 창문 위를 끌어서 네모를 그려요 · 네모를 누르면 지워져요',
+  clock: '시계를 놓을 자리를 눌러요',
+};
+function snapshot() { undoStack.push(JSON.stringify(spots())); if (undoStack.length > 50) undoStack.shift(); }
+function setTool(t) {
+  tool = t;
+  document.querySelectorAll('[data-tool]').forEach(b => b.classList.toggle('on', b.dataset.tool === t));
+  $('#spot-hint').textContent = HINT[t];
+}
+function startSpots() {
+  closeSettings(); editing = true; undoStack = [];
+  document.body.classList.add('editing'); $('#spot-bar').classList.remove('hidden');
+  setTool('win'); renderSettings();
+}
+function endSpots() {
+  editing = false; previewNight = false; tick();
+  document.body.classList.remove('editing'); $('#spot-bar').classList.add('hidden');
+  $('#spot-night').classList.remove('on'); save(); renderSettings();
+}
+$('#spots-btn').onclick = startSpots;
+$('#spot-done').onclick = endSpots;
+document.querySelectorAll('[data-tool]').forEach(b => b.onclick = () => setTool(b.dataset.tool));
+$('#spot-undo').onclick = () => { if (undoStack.length) { state.customSpots = JSON.parse(undoStack.pop()); save(); renderSettings(); } };
+$('#spot-clear').onclick = () => { snapshot(); spots().windows = []; save(); renderSettings(); };
+$('#clock-remove').onclick = () => { snapshot(); spots().clock = null; save(); renderSettings(); };
+const resizeClock = k => { const c = spots().clock; if (!c) return toast('먼저 시계를 놓아 주세요'); snapshot(); c.r = Math.max(10, Math.min(120, Math.round(c.r * k))); save(); renderSettings(); };
+$('#clock-smaller').onclick = () => resizeClock(0.85);
+$('#clock-bigger').onclick = () => resizeClock(1.18);
+$('#spot-night').onclick = () => {
+  previewNight = !previewNight;
+  $('#spot-night').classList.toggle('on', previewNight);
+  previewNight ? updateSky(22) : tick();
+};
+
+// 화면 좌표 → 장면(1920x1080) 좌표
+function toScene(e) {
+  const svg = document.getElementById('scene');
+  const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY;
+  const q = p.matrixTransform(svg.getScreenCTM().inverse());
+  return [Math.round(q.x), Math.round(q.y)];
+}
+let drag = null;
+$('#stage').addEventListener('pointerdown', e => {
+  if (!editing || e.button !== 0) return;
+  const hit = e.target.closest?.('.spot');
+  if (tool === 'win' && hit) {
+    snapshot(); spots().windows.splice(Number(hit.dataset.i), 1); save(); renderSettings(); return;
+  }
+  const [x, y] = toScene(e);
+  if (tool === 'clock') {
+    snapshot(); spots().clock = { x, y, r: spots().clock?.r || 31 }; save(); renderSettings(); return;
+  }
+  drag = { x, y }; e.target.setPointerCapture?.(e.pointerId);
+});
+addEventListener('pointermove', e => {
+  if (!drag) return;
+  const [x, y] = toScene(e), d = document.getElementById('draft');
+  d.style.display = '';
+  d.setAttribute('x', Math.min(x, drag.x)); d.setAttribute('y', Math.min(y, drag.y));
+  d.setAttribute('width', Math.abs(x - drag.x)); d.setAttribute('height', Math.abs(y - drag.y));
+});
+addEventListener('pointerup', e => {
+  if (!drag) return;
+  const [x, y] = toScene(e), w = Math.abs(x - drag.x), h = Math.abs(y - drag.y);
+  if (w > 6 && h > 6) { snapshot(); spots().windows.push([Math.min(x, drag.x), Math.min(y, drag.y), w, h]); save(); }
+  drag = null; renderSettings();
 });
 
 // ---------- 작업 표시줄 아이콘에서 온 명령 ----------

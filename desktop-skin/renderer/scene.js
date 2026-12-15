@@ -138,6 +138,20 @@ function cypress(x, base, h, w) {
   return s;
 }
 
+// ---------- 시계 (지붕 시계 · 내 그림 시계가 같이 써요) ----------
+function clockFace() {
+  return `
+    <circle r="31" fill="#f7f1e3" stroke="${INK}" stroke-width="4"/>
+    <circle r="25" fill="none" stroke="#e2d6bd" stroke-width="2"/>
+    ${[...Array(12)].map((_, i) => {
+      const a = i * Math.PI / 6, r1 = i % 3 === 0 ? 19 : 22;
+      return line((Math.sin(a) * r1).toFixed(1), (-Math.cos(a) * r1).toFixed(1), (Math.sin(a) * 25).toFixed(1), (-Math.cos(a) * 25).toFixed(1), INK, i % 3 === 0 ? 2.8 : 1.3);
+    }).join('')}
+    <line class="hand-h" x1="0" y1="2" x2="0" y2="-14" stroke="${INK}" stroke-width="4" stroke-linecap="round"/>
+    <line class="hand-m" x1="0" y1="3" x2="0" y2="-21" stroke="${INK}" stroke-width="2.8" stroke-linecap="round"/>
+    <circle r="3" fill="#d65147" stroke="${INK}" stroke-width="1.5"/>`;
+}
+
 // ---------- 집 ----------
 function tiles(x0, x1, y0, y1, slopeL, slopeR, step) {
   // 기와 줄무늬
@@ -187,17 +201,7 @@ function house() {
   s += line(1040, 152, 1050, 138, INK, 2.5);
 
   // 지붕 시계 (실제 시간에 맞춰 움직여요)
-  s += `<g id="roof-clock" transform="translate(995 312)">
-    <circle r="31" fill="#f7f1e3" stroke="${INK}" stroke-width="4"/>
-    <circle r="25" fill="none" stroke="#e2d6bd" stroke-width="2"/>
-    ${[...Array(12)].map((_, i) => {
-      const a = i * Math.PI / 6, r1 = i % 3 === 0 ? 19 : 22;
-      return line((Math.sin(a) * r1).toFixed(1), (-Math.cos(a) * r1).toFixed(1), (Math.sin(a) * 25).toFixed(1), (-Math.cos(a) * 25).toFixed(1), INK, i % 3 === 0 ? 2.8 : 1.3);
-    }).join('')}
-    <line id="hand-h" x1="0" y1="2" x2="0" y2="-14" stroke="${INK}" stroke-width="4" stroke-linecap="round"/>
-    <line id="hand-m" x1="0" y1="3" x2="0" y2="-21" stroke="${INK}" stroke-width="2.8" stroke-linecap="round"/>
-    <circle r="3" fill="#d65147" stroke="${INK}" stroke-width="1.5"/>
-  </g>`;
+  s += `<g id="roof-clock" transform="translate(995 312)">${clockFace()}</g>`;
 
   // 1층 몸체
   s += rect(620, 640, 690, 210, '#efe1c7');
@@ -376,6 +380,9 @@ export function buildScene() {
   <!-- 내 그림 배경 (꾸미기에서 고르면 보여요) -->
   <image id="custom-img" x="0" y="0" width="${W}" height="${H}" preserveAspectRatio="xMidYMid slice" style="display:none"/>
 
+  <!-- 내 그림 위에 얹는 시계 -->
+  <g id="custom-clock" style="display:none">${clockFace()}</g>
+
   <!-- 노을 · 새벽 빛 -->
   <rect id="tint" width="${W}" height="${H}" fill="#ffb24a" opacity="0" style="mix-blend-mode:multiply" pointer-events="none"/>
   <!-- 밤 어둠 -->
@@ -386,6 +393,10 @@ export function buildScene() {
     <g filter="url(#to-black)"><use href="#fg"/></g>
   </mask>
   <g id="window-glow" opacity="0" mask="url(#glow-mask)"><g filter="url(#glow)">${glow}</g></g>
+  <!-- 내 그림: 밤에 켜지는 창문 불빛 (직접 그린 네모) -->
+  <g id="custom-glow" opacity="0" filter="url(#glow)" pointer-events="none"></g>
+  <!-- 내 그림: 자리 맞추기 화면에서 보이는 테두리 -->
+  <g id="custom-edit" style="display:none"></g>
   <!-- 종이 질감 -->
   <rect width="${W}" height="${H}" filter="url(#paper)" opacity=".22" pointer-events="none"/>
   <!-- 쌓인 눈 -->
@@ -441,7 +452,9 @@ export function updateSky(h) {
   $('stars').setAttribute('opacity', (Math.max(0, s.night - 0.3) / 0.7).toFixed(2));
   $('tint').setAttribute('opacity', s.tint.toFixed(3));
   $('night-shade').setAttribute('opacity', (s.night * 0.55).toFixed(3));
-  $('window-glow').setAttribute('opacity', Math.max(0, (s.night - 0.15) / 0.85).toFixed(3));
+  const glowOp = Math.max(0, (s.night - 0.15) / 0.85).toFixed(3);
+  $('window-glow').setAttribute('opacity', glowOp);
+  $('custom-glow').setAttribute('opacity', glowOp);
 
   // 해: 6시 왼쪽에서 떠서 18시 반 오른쪽으로 짐
   const sunT = (h - 6) / 12.5;
@@ -469,8 +482,8 @@ export function updateSky(h) {
 export function updateClock(d) {
   const m = d.getMinutes() + d.getSeconds() / 60;
   const hr = (d.getHours() % 12) + m / 60;
-  $('hand-m').setAttribute('transform', `rotate(${m * 6})`);
-  $('hand-h').setAttribute('transform', `rotate(${hr * 30})`);
+  document.querySelectorAll('.hand-m').forEach(e => e.setAttribute('transform', `rotate(${m * 6})`));
+  document.querySelectorAll('.hand-h').forEach(e => e.setAttribute('transform', `rotate(${hr * 30})`));
 }
 
 // 내 그림 배경: url이 있으면 장면 대신 그 그림을 보여 줘요
@@ -478,8 +491,30 @@ export function setCustomImage(url) {
   const img = $('custom-img');
   if (url) { img.setAttribute('href', url); img.style.display = ''; }
   else { img.removeAttribute('href'); img.style.display = 'none'; }
-  // 내 그림에서는 창문 위치를 모르니 불빛은 끄고, 시계도 숨겨요
+  // 내 그림에서는 기본 장면의 불빛 대신 직접 그린 불빛을 써요
   $('window-glow').style.display = url ? 'none' : '';
+  $('custom-glow').style.display = url ? '' : 'none';
+  if (!url) { $('custom-clock').style.display = 'none'; $('custom-edit').style.display = 'none'; }
+}
+
+// 내 그림 위 불빛 · 시계 자리
+// spots = { windows: [[x, y, w, h], ...], clock: { x, y, r } | null }  (1920x1080 장면 좌표)
+// editing이면 테두리 · 번호를 보여 줘요
+export function updateCustomSpots(spots, editing) {
+  const wins = spots?.windows || [];
+  $('custom-glow').innerHTML = wins.map(([x, y, w, h]) =>
+    `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="2" fill="#ffd56b" opacity=".92"/>`).join('');
+  const c = spots?.clock, clock = $('custom-clock');
+  if (c && $('custom-img').style.display !== 'none') {
+    clock.style.display = '';
+    clock.setAttribute('transform', `translate(${c.x} ${c.y}) scale(${c.r / 31})`);
+  } else clock.style.display = 'none';
+  const ed = $('custom-edit');
+  ed.style.display = editing ? '' : 'none';
+  ed.innerHTML = !editing ? '' : wins.map(([x, y, w, h], i) => `
+    <rect class="spot" data-i="${i}" x="${x}" y="${y}" width="${w}" height="${h}" fill="#ffd56b" fill-opacity=".35" stroke="#e8573c" stroke-width="3" stroke-dasharray="8 5"/>`).join('')
+    + (c ? `<circle class="spot-clock" cx="${c.x}" cy="${c.y}" r="${c.r + 6}" fill="none" stroke="#e8573c" stroke-width="3" stroke-dasharray="8 5"/>` : '')
+    + `<rect id="draft" fill="#ffd56b" fill-opacity=".35" stroke="#e8573c" stroke-width="3" style="display:none"/>`;
 }
 
 // 겨울: progress 0~1 (켜 둔 시간 / 45분)

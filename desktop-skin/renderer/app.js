@@ -57,7 +57,18 @@ const el = (tag, props = {}, ...kids) => {
 $('#stage').innerHTML = buildScene();
 
 // 테스트용: 주소 뒤에 ?hour=21 을 붙이면 그 시간 하늘을 보여 줘요
-const forcedHour = new URLSearchParams(location.search).get('hour');
+let forcedHour = new URLSearchParams(location.search).get('hour');
+// 브라우저 미리보기에서는 시간을 바꿔 볼 수 있는 막대를 보여 줘요
+if (api.preview) {
+  const box = el('label', { className: 'preview-time' }, '미리보기 시간 ');
+  const out = el('b');
+  const range = el('input', { type: 'range', min: 0, max: 23.75, step: 0.25 });
+  const now = new Date(); range.value = forcedHour ?? now.getHours() + now.getMinutes() / 60;
+  const show = () => { forcedHour = range.value; const h = Math.floor(range.value); out.textContent = `${h}:${String(Math.round((range.value - h) * 60)).padStart(2, '0')}`; tick(); };
+  range.oninput = show;
+  box.append(range, out); document.body.append(box);
+  setTimeout(show);
+}
 function tick() {
   const now = new Date();
   const h = forcedHour != null ? Number(forcedHour) : now.getHours() + now.getMinutes() / 60;

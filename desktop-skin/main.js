@@ -4,6 +4,7 @@ const { app, BrowserWindow, Tray, Menu, nativeImage, ipcMain, shell, dialog, scr
 const path = require('path');
 const fs = require('fs');
 const { spawn } = require('child_process');
+const { pathToFileURL } = require('url');
 
 if (!app.requestSingleInstanceLock()) app.quit();
 
@@ -136,12 +137,14 @@ ipcMain.handle('pick', async (_e, kind) => {
   const opts = {
     file: { properties: ['openFile'], filters: [{ name: '프로그램 · 바로가기 · 파일', extensions: ['*'] }] },
     folder: { properties: ['openDirectory'] },
+    bg: { properties: ['openFile'], filters: [{ name: '배경 그림', extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp'] }] },
     image: { properties: ['openFile'], filters: [{ name: '그림', extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'ico'] }] },
   }[kind];
   if (!opts) return null;
   const r = await dialog.showOpenDialog(win, opts);
   if (r.canceled || !r.filePaths[0]) return null;
   const p = r.filePaths[0];
+  if (kind === 'bg') return pathToFileURL(p).href; // 큰 그림이라 경로로 저장해요
   if (kind === 'image') {
     const ext = path.extname(p).slice(1).toLowerCase();
     const mime = { jpg: 'jpeg', svg: 'svg+xml', ico: 'x-icon' }[ext] || ext;

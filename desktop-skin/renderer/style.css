@@ -3,7 +3,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; user-select: none; }
 body {
   font-family: "Jua", "Cafe24 Ssurround", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
   color: #3d3550;
-  background: #5aa9f0;
+  background: #7cc0ee;
 }
 button { font: inherit; color: inherit; cursor: pointer; }
 
@@ -14,12 +14,16 @@ body.bg-winter #snowfall { display: block; }
 /* 눈은 겨울에만 */
 .snow { fill: #fbfdff; display: none; }
 body.bg-winter .snow { display: inline; }
-.hill-far { fill: #9fd09a; stroke: #3d3550; stroke-width: 2.5; }
-.hill-near { fill: #77bf6e; stroke: #3d3550; stroke-width: 2.5; }
-body.bg-winter .hill-far { fill: #eef4fc; }
-body.bg-winter .hill-near { fill: #dfe9f7; }
-.win { fill: #bfe3ff; }
-.lit { fill: #ffe7a0; }
+:root {
+  --glass: #b9d3df; --far-glass: #c7d9e2;
+  --trees: #9cb36a; --trees-hi: #b5c77e;
+  --ground-1: #d2cfd8; --ground-2: #bdb6cc; --haze: #e6e2e6;
+}
+body.bg-winter {
+  --trees: #dfe6ee; --trees-hi: #f3f6fa;
+  --ground-1: #eef1f7; --ground-2: #d9dfee; --haze: #f4f6fa;
+}
+.reflect { fill: #fff; opacity: .35; pointer-events: none; }
 
 .cloud { animation: drift 90s linear infinite alternate; }
 .cloud.c2 { animation-duration: 120s; }
@@ -124,8 +128,10 @@ body.mode-desktop #desk-grid { display: flex; }
 .bg-choices button { border: 2.5px solid transparent; background: none; border-radius: 12px; padding: 4px; display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 13px; }
 .bg-choices button.on { border-color: #e8a04b; }
 .thumb { width: 110px; height: 62px; border-radius: 8px; border: 2px solid #3d3550; display: block; }
-.t-normal { background: linear-gradient(#5aa9f0 0 55%, #77bf6e 55% 75%, #a9a6e0 75%); }
-.t-winter { background: linear-gradient(#5aa9f0 0 55%, #eef4fc 55% 75%, #a9a6e0 75%); }
+.t-normal { background: linear-gradient(#f5cf5a 0 30%, #f29a3e 55%, #9cb36a 55% 75%, #d2cfd8 75%); }
+.t-winter { background: linear-gradient(#7cc0ee 0 55%, #eef1f7 55% 75%, #d9dfee 75%); }
+.t-custom { background: repeating-linear-gradient(45deg, #fbefc9 0 8px, #f4dd98 8px 16px); display: grid; place-items: center; font-size: 22px; }
+.t-custom.has { background-size: cover; background-position: center; }
 .pill { border: 2px solid #3d3550; background: #fff; border-radius: 999px; padding: 5px 14px; font-size: 14px; }
 .pill.on, .pill.primary { background: #3d3550; color: #fff; }
 

@@ -1,11 +1,15 @@
-import { buildScene, updateSky, updateClock, updateSnowBank } from './scene.js';
+import { buildScene, updateSky, updateClock, updateSnowBank, setCustomImage } from './scene.js';
 
 // Electron에서 실행하면 preload.js가 window.skin을 넣어 줘요.
 // 브라우저에서 열면(미리보기) 아래 대체 함수로 돌아가요.
 const api = window.skin || {
   preview: true,
   open: async t => { if (/^https?:/.test(t)) window.open(t, '_blank'); else toast(`미리보기에서는 열 수 없어요: ${t}`); },
-  pick: async () => { toast('미리보기에서는 파일을 고를 수 없어요'); return null; },
+  pick: kind => kind !== 'bg' ? (toast('미리보기에서는 파일을 고를 수 없어요'), Promise.resolve(null)) : new Promise(res => {
+    const f = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/*' });
+    f.onchange = () => res(f.files[0] ? URL.createObjectURL(f.files[0]) : null);
+    f.click();
+  }),
   fileIcon: async () => null,
   listDesktop: async () => [
     { name: '과제.hwp', path: 'a', isDir: false }, { name: '사진 모음', path: 'b', isDir: true },
@@ -38,6 +42,7 @@ const DEFAULT = () => ({
   memo: ['과제 제출하기', '장보기', '운동 30분', '엄마한테 전화'].map(t => ({ t, d: false })),
   dock: structuredClone(DEFAULT_DOCK),
   winterMs: 0,
+  customBg: null,
 });
 
 let state = load();
@@ -300,11 +305,21 @@ function renderSettings() {
   document.body.classList.toggle('bg-normal', state.bg !== 'winter');
   document.body.classList.toggle('mode-desktop', state.iconMode === 'desktop');
   updateSnowBank(state.bg === 'winter' ? state.winterMs / WINTER_FULL : 0);
+  setCustomImage(state.bg === 'custom' ? state.customBg : null);
+  const ct = document.querySelector('.t-custom');
+  ct.classList.toggle('has', !!state.customBg);
+  ct.style.backgroundImage = state.customBg ? `url("${state.customBg}")` : '';
+  ct.textContent = state.customBg ? '' : '＋';
   document.querySelectorAll('[data-bg]').forEach(b => b.classList.toggle('on', b.dataset.bg === state.bg));
   document.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode === state.iconMode));
   document.querySelectorAll('[data-memo]').forEach(b => b.classList.toggle('on', (b.dataset.memo === '1') === state.memoVisible));
 }
-document.querySelectorAll('[data-bg]').forEach(b => b.onclick = () => {
+document.querySelectorAll('[data-bg]').forEach(b => b.onclick = async () => {
+  if (b.dataset.bg === 'custom' && (!state.customBg || state.bg === 'custom')) {
+    const url = await api.pick('bg');
+    if (!url) return;
+    state.customBg = url;
+  }
   if (state.bg !== b.dataset.bg) state.winterMs = 0;
   state.bg = b.dataset.bg; save(); renderSettings();
 });

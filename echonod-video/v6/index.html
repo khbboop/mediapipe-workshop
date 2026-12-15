@@ -266,6 +266,12 @@ function updDevice(dev, t) {
     off.addScaledVector(od, outA);
     if (o.from) { const f = 1 - eo(lin(t, o.t0, o.t0 + (o.inDur || .5))); off.x += o.from[0] * f; off.y += o.from[1] * f; }
     P.m.position.set(P.base.x + off.x, P.base.y + off.y, P.base.z + .02 + lift + bob);
+    if (o.on) { // 이미 튀어나온 카드 위의 버튼: 카드의 그 자리에서 곧게 한 번 더 떠오름
+      const H = o.on, hs = H.m.scale.x;
+      const at = V(H.m.position.x + (P.base.x - H.base.x) * hs, H.m.position.y + (P.base.y - H.base.y) * hs, H.m.position.z + .01);
+      const dv = dev.g.worldToLocal(cam.position.clone()).sub(at).normalize();   // 카메라 쪽으로 곧게 → 화면에서 제자리
+      P.m.position.copy(at).addScaledVector(dv, (lift + bob) / Math.max(dv.z, .2));
+    }
     P.m.scale.setScalar(o.grow ? sc * Math.max(.001, mix(.25, 1, kin)) : sc);
     // 화면에서 떨어져 나오면 카메라 쪽으로 몸을 돌리고, 제각각 흔들림
     const lp = dev.g.worldToLocal(cam.position.clone());
@@ -381,8 +387,8 @@ const NPB = (() => { // 재생바: 카드 좌표(1600×400 기준) → 카드 �
 })();
 pop(CAR, 98, 11, 400, 47, { t0: 16.85, t1: 17.7, lift: .8, rad: 12, out: 0 });
 pop(CAR, 13, 11, 71, 378, { t0: 16.9, t1: 17.7, lift: .8, rad: 35, out: 0 });
-const pLike = pop(CAR, 1528, 200, 49, 49, { t0: 17.5, t1: 18.45, lift: 1.1, rad: 24.5, scale: 1.4, press: 17.8, out: 0, seq: [[0, 'car_like0'], [17.85, 'car_like2']] });
-const pLeave = pop(CAR, 1528, 327, 49, 49, { t0: 18.45, t1: 19.3, lift: 1.1, rad: 24.5, scale: 1.4, press: 18.8, out: 0, seq: [[0, 'car_pin0'], [18.85, 'car_pin2']] });
+const pLike = pop(CAR, 1528, 200, 49, 49, { t0: 17.5, t1: 18.45, lift: .7, rad: 24.5, scale: 1.3, press: 17.8, out: 0, on: pNP, seq: [[0, 'car_like0'], [17.85, 'car_like2']] });
+const pLeave = pop(CAR, 1528, 327, 49, 49, { t0: 18.45, t1: 19.3, lift: .7, rad: 24.5, scale: 1.3, press: 18.8, out: 0, on: pNP, seq: [[0, 'car_pin0'], [18.85, 'car_pin2']] });
 pop(CAR, 1130, 334, 470, 60, { t0: 19.85, t1: 20.6, lift: 1.6, rad: 18, scale: 1.1, edge: .4, socket: false, seq: [[0, 'car_ring']] });
 
 // 차 지도 위로 폰 B 지도 조각이 가장자리부터 부드럽게 스며듦 → 디졸브 순간 두 화면이 똑같아 이음매가 보이지 않음
@@ -694,7 +700,7 @@ const CALL = [
   [7.85, 8.75, () => popCorners(pMsg)[0], '', '한마디 담기', '“아빠, 출근길에 들어봐요”', PA],
   [13.95, 16.5, () => carOrb.localToWorld(V(.75, .55, 0)), '', '탑승 인식', '누가 탔는지 차가 알아봐요', CAR, { gap: 120 }],
   [17.0, 17.6, () => popCorners(pNP)[1], '', '지금 재생 중', '가족이 건넨 노래가 흘러요', CAR],
-  [17.65, 18.35, () => pLike.m.getWorldPosition(V()), '', '좋아요', '좋아한 곡에 담아요', CAR],
+  [17.65, 18.35, () => pLike.m.getWorldPosition(V()), '', '담기', '마음에 든 노래를 담아요', CAR],
   [18.45, 19.2, () => pLeave.m.getWorldPosition(V()), '', '이 자리에 노래 남기기', '지금 이 장소에 노래가 남아요', CAR],
   [21.05, 21.85, () => devW(PB, 178, 200, 1.2), '', '남긴 자리', '노래가 남은 곳을 지도에서', PB],
   [22.2, 22.95, () => devW(PB, 75, 398, 2.1), '', '플레이리스트', '차에서 나올 노래를 골라요', PB],
@@ -726,7 +732,7 @@ function planCallouts() {
 const CHAP = [
   [3.75, 11.25, '01', '건넨다', '가족을 고르고, 노래에 한마디를 담아 건네요'],
   [11.25, 16.6, '02', '함께 탄다', '차가 탑승한 가족을 알아보고, 건넨 노래를 틀어요'],
-  [16.6, 20.625, '03', '남긴다', '좋아요, 그리고 이 자리에 노래 남기기'],
+  [16.6, 20.625, '03', '남긴다', '담기, 그리고 이 자리에 노래 남기기'],
   [20.625, 26.0, '04', '쌓인다', '남긴 자리와 우리 가족의 노래가 모여요'],
 ];
 const logoPaths = LOGO.map(([x, d]) => new Path2D(d));

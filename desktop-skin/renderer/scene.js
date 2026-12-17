@@ -3,8 +3,8 @@
 // 하늘색 · 구름색 · 노을빛 · 해 · 달 · 밤 불빛 · 눈은 update 함수들이 시간에 맞춰 바꿔요.
 
 const W = 1920, H = 1080;
-const INK = '#4a3a40';      // 선 색 (검정 대신 따뜻한 짙은 갈색)
-const SW = 3;               // 기본 선 굵기
+const INK = '#141414';      // 선 색: 뚜렷한 검정
+const SW = 2;               // 선 굵기: 모든 선을 같은 굵기로
 
 // ---------- 작은 도우미 ----------
 const pts = a => a.map(p => p.join(',')).join(' ');
@@ -66,24 +66,24 @@ function stars() {
 function backBuildings() {
   let s = '';
   // 왼쪽 아파트
-  s += rect(330, 290, 260, 420, '#d9a886');
-  s += rect(310, 260, 70, 50, '#c79577');
+  s += rect(330, 290, 260, 420, '#b8b3f2');
+  s += rect(310, 260, 70, 50, '#a8a1ec');
   s += line(330, 238, 330, 260); s += line(352, 238, 352, 260);
   for (let y = 320; y < 700; y += 46) {
-    s += `<rect x="400" y="${y}" width="190" height="20" fill="#c48d6c"/>`;
-    s += line(400, y + 20, 590, y + 20, '#a7735a', 2);
+    s += `<rect x="400" y="${y}" width="190" height="20" fill="#a19ae8"/>`;
+    s += line(400, y + 20, 590, y + 20, '#7f77d8', 2);
   }
   for (let y = 330; y < 700; y += 46) s += `<rect x="345" y="${y}" width="36" height="24" fill="var(--far-glass)" stroke="${INK}" stroke-width="2"/>`;
   // 가운데 왼쪽 파란 지붕 집
-  s += rect(520, 430, 250, 200, '#d8dbe6');
-  s += poly([[495, 432], [795, 432], [760, 390], [530, 390]], '#4f6fb8');
+  s += rect(520, 430, 250, 200, '#e8edfb');
+  s += poly([[495, 432], [795, 432], [760, 390], [530, 390]], '#2f7be6');
   s += rect(560, 470, 60, 44, 'var(--far-glass)');
-  s += rect(560, 540, 190, 40, '#c8ccd9');
+  s += rect(560, 540, 190, 40, '#d5dcf3');
   // 오른쪽 연두 건물
-  s += rect(1290, 400, 330, 300, '#c9d7b0');
-  s += rect(1270, 380, 370, 28, '#b5c49b');
-  s += rect(1380, 330, 100, 54, '#d48a74');
-  s += rect(1405, 300, 36, 34, '#c27a66');
+  s += rect(1290, 400, 330, 300, '#d3e3fc');
+  s += rect(1270, 380, 370, 28, '#a6c5f4');
+  s += rect(1380, 330, 100, 54, '#bed3f7');
+  s += rect(1405, 300, 36, 34, '#9fbbec');
   s += rect(1340, 440, 110, 70, 'var(--far-glass)');
   s += line(1395, 440, 1395, 510, INK, 2);
   s += rect(1480, 440, 110, 70, 'var(--far-glass)');
@@ -95,6 +95,50 @@ function backBuildings() {
 }
 
 // ---------- 나무 띠 (뒤쪽 숲) ----------
+// ---------- 먼 산 · 언덕 · 나무 덩어리 ----------
+function wave(points, base) {
+  let d = `M${points[0][0]},${points[0][1]}`;
+  for (let i = 1; i < points.length; i++) {
+    const [x0, y0] = points[i - 1], [x1, y1] = points[i];
+    d += ` C${x0 + (x1 - x0) * 0.5},${y0} ${x0 + (x1 - x0) * 0.5},${y1} ${x1},${y1}`;
+  }
+  return d + ` L${W},${base} L0,${base}Z`;
+}
+function treeBlob(x, y, r) {
+  const c = [[0, 0, 1], [-0.75, 0.35, 0.7], [0.75, 0.35, 0.7], [-0.35, -0.5, 0.6], [0.4, -0.45, 0.62]];
+  let s = c.map(([dx, dy, k]) => `<circle cx="${x + dx * r}" cy="${y + dy * r}" r="${k * r}" fill="var(--tree)" stroke="${INK}" stroke-width="${SW}"/>`).join('');
+  s += c.map(([dx, dy, k]) => `<circle cx="${x + dx * r}" cy="${y + dy * r}" r="${k * r - 1.5}" fill="var(--tree)"/>`).join('');
+  s += `<ellipse cx="${x - r * 0.2}" cy="${y - r * 0.5}" rx="${r * 0.45}" ry="${r * 0.22}" fill="var(--tree-hi)"/>`;
+  s += `<ellipse cx="${x + r * 0.55}" cy="${y}" rx="${r * 0.28}" ry="${r * 0.14}" fill="var(--tree-hi)"/>`;
+  s += `<ellipse class="snow" cx="${x - r * 0.1}" cy="${y - r * 0.85}" rx="${r * 0.55}" ry="${r * 0.2}"/>`;
+  return s;
+}
+function landscape() {
+  let s = '';
+  // 먼 산 (두 겹)
+  s += `<path d="${wave([[0, 640], [180, 590], [380, 630], [560, 575], [760, 620], [980, 600], [1200, 560], [1420, 610], [1640, 570], [1920, 620]], 760)}" fill="var(--mtn-1)" stroke="${INK}" stroke-width="${SW}"/>`;
+  s += `<path d="${wave([[0, 680], [240, 640], [470, 675], [700, 645], [940, 670], [1180, 640], [1420, 665], [1680, 635], [1920, 665]], 780)}" fill="var(--mtn-2)" stroke="${INK}" stroke-width="${SW}"/>`;
+  // 언덕 (두 겹 + 풀 줄무늬)
+  s += `<path d="${wave([[0, 735], [300, 700], [620, 728], [960, 705], [1280, 728], [1600, 700], [1920, 725]], 880)}" fill="var(--hill-1)" stroke="${INK}" stroke-width="${SW}"/>`;
+  s += `<path d="${wave([[0, 790], [360, 765], [760, 788], [1160, 768], [1560, 790], [1920, 770]], 880)}" fill="var(--hill-2)" stroke="${INK}" stroke-width="${SW}"/>`;
+  s += [[120, 760], [420, 748], [1380, 748], [1700, 756]].map(([x, y]) => `<path d="M${x},${y} q40,-10 80,0" fill="none" stroke="var(--hill-line)" stroke-width="${SW}" stroke-linecap="round"/>`).join('');
+  s += [[260, 808], [600, 812], [1300, 806], [1760, 812]].map(([x, y]) => `<path d="M${x},${y} q30,-8 60,0" fill="none" stroke="var(--hill-line)" stroke-width="${SW}" stroke-linecap="round"/>`).join('');
+  // 나무 덩어리
+  s += treeBlob(90, 740, 46) + treeBlob(230, 760, 34) + treeBlob(1700, 735, 50) + treeBlob(1840, 760, 38) + treeBlob(1560, 770, 30);
+  return s;
+}
+function street() {
+  let s = '';
+  // 인도 (보도블록) + 연석
+  s += `<rect x="0" y="872" width="${W}" height="34" fill="var(--walk)" stroke="${INK}" stroke-width="${SW}"/>`;
+  for (let x = 0; x < W; x += 64) s += line(x, 872, x, 906, 'var(--walk-line)', SW);
+  s += `<rect x="0" y="906" width="${W}" height="10" fill="var(--curb)" stroke="${INK}" stroke-width="${SW}"/>`;
+  // 도로
+  s += `<rect x="0" y="916" width="${W}" height="${H - 916}" fill="var(--road)"/>`;
+  s += [[180, 960], [520, 1010], [860, 975], [1240, 1020], [1560, 965], [1800, 1000]].map(([x, y]) => `<ellipse cx="${x}" cy="${y}" rx="10" ry="3" fill="var(--road-dot)"/>`).join('');
+  return s;
+}
+
 function treeLine() {
   // 뭉게뭉게한 윗선
   let d = 'M0,640';
@@ -115,11 +159,11 @@ function treeLine() {
 // ---------- 둥근 관목 ----------
 function shrub(x, y, r) {
   const c = [[0, 0, 1], [-0.62, 0.3, 0.72], [0.62, 0.3, 0.72], [-0.3, -0.45, 0.62], [0.32, -0.42, 0.6]];
-  let s = c.map(([dx, dy, k]) => `<circle cx="${x + dx * r}" cy="${y + dy * r}" r="${k * r}" fill="#4f8a4a" stroke="${INK}" stroke-width="2.5"/>`).join('');
-  s += c.map(([dx, dy, k]) => `<circle cx="${x + dx * r}" cy="${y + dy * r}" r="${k * r * 0.92}" fill="#4f8a4a"/>`).join('');
-  s += `<ellipse cx="${x - r * 0.15}" cy="${y - r * 0.45}" rx="${r * 0.55}" ry="${r * 0.28}" fill="#72a85e"/>`;
-  s += `<ellipse cx="${x + r * 0.45}" cy="${y - r * 0.05}" rx="${r * 0.3}" ry="${r * 0.16}" fill="#72a85e"/>`;
-  s += `<path d="M${x - r * 1.2},${y + r * 0.7} Q${x},${y + r * 0.95} ${x + r * 1.2},${y + r * 0.7}" fill="#3d6d3d"/>`;
+  let s = c.map(([dx, dy, k]) => `<circle cx="${x + dx * r}" cy="${y + dy * r}" r="${k * r}" fill="#37ad35" stroke="${INK}" stroke-width="2.5"/>`).join('');
+  s += c.map(([dx, dy, k]) => `<circle cx="${x + dx * r}" cy="${y + dy * r}" r="${k * r * 0.92}" fill="#37ad35"/>`).join('');
+  s += `<ellipse cx="${x - r * 0.15}" cy="${y - r * 0.45}" rx="${r * 0.55}" ry="${r * 0.28}" fill="#73d65e"/>`;
+  s += `<ellipse cx="${x + r * 0.45}" cy="${y - r * 0.05}" rx="${r * 0.3}" ry="${r * 0.16}" fill="#73d65e"/>`;
+  s += `<path d="M${x - r * 1.2},${y + r * 0.7} Q${x},${y + r * 0.95} ${x + r * 1.2},${y + r * 0.7}" fill="#24862a"/>`;
   s += `<ellipse class="snow" cx="${x - r * 0.1}" cy="${y - r * 0.72}" rx="${r * 0.6}" ry="${r * 0.22}"/>`;
   s += `<ellipse class="snow" cx="${x + r * 0.7}" cy="${y - r * 0.1}" rx="${r * 0.35}" ry="${r * 0.14}"/>`;
   s += `<ellipse class="snow" cx="${x - r * 0.75}" cy="${y - r * 0.1}" rx="${r * 0.35}" ry="${r * 0.14}"/>`;
@@ -131,11 +175,11 @@ function cypress(x, base, h, w) {
   const top = base - h;
   const d = `M${x},${top} C${x + w * 0.6},${top + h * 0.15} ${x + w * 0.75},${top + h * 0.6} ${x + w * 0.5},${base}
     L${x - w * 0.5},${base} C${x - w * 0.75},${top + h * 0.6} ${x - w * 0.6},${top + h * 0.15} ${x},${top}Z`;
-  let s = `<path d="${d}" fill="#3f7a52" stroke="${INK}" stroke-width="2.5"/>`;
+  let s = `<path d="${d}" fill="#279a48" stroke="${INK}" stroke-width="2.5"/>`;
   for (let i = 1; i < 6; i++) {
     const y = top + h * i / 6;
-    s += `<path d="M${x - w * 0.35},${y} q${w * 0.2},-${h * 0.05} ${w * 0.35},0" fill="none" stroke="#2e5d40" stroke-width="2"/>`;
-    s += `<path d="M${x + w * 0.05},${y + h * 0.06} q${w * 0.15},-${h * 0.04} ${w * 0.3},0" fill="none" stroke="#5c9a62" stroke-width="2"/>`;
+    s += `<path d="M${x - w * 0.35},${y} q${w * 0.2},-${h * 0.05} ${w * 0.35},0" fill="none" stroke="#1b7334" stroke-width="2"/>`;
+    s += `<path d="M${x + w * 0.05},${y + h * 0.06} q${w * 0.15},-${h * 0.04} ${w * 0.3},0" fill="none" stroke="#5cc96c" stroke-width="2"/>`;
   }
   s += `<path class="snow" d="M${x},${top - 2} C${x + w * 0.3},${top + h * 0.05} ${x + w * 0.35},${top + h * 0.12} ${x + w * 0.3},${top + h * 0.16} Q${x},${top + h * 0.1} ${x - w * 0.3},${top + h * 0.16} C${x - w * 0.35},${top + h * 0.12} ${x - w * 0.3},${top + h * 0.05} ${x},${top - 2}Z"/>`;
   return s;
@@ -144,7 +188,7 @@ function cypress(x, base, h, w) {
 // ---------- 시계 (지붕 시계 · 내 그림 시계가 같이 써요) ----------
 function clockFace() {
   return `
-    <circle r="31" fill="#f7f1e3" stroke="${INK}" stroke-width="4"/>
+    <circle r="31" fill="#ffffff" stroke="${INK}" stroke-width="4"/>
     <circle r="25" fill="none" stroke="#e2d6bd" stroke-width="2"/>
     ${[...Array(12)].map((_, i) => {
       const a = i * Math.PI / 6, r1 = i % 3 === 0 ? 19 : 22;
@@ -152,7 +196,7 @@ function clockFace() {
     }).join('')}
     <line class="hand-h" x1="0" y1="2" x2="0" y2="-14" stroke="${INK}" stroke-width="4" stroke-linecap="round"/>
     <line class="hand-m" x1="0" y1="3" x2="0" y2="-21" stroke="${INK}" stroke-width="2.8" stroke-linecap="round"/>
-    <circle r="3" fill="#d65147" stroke="${INK}" stroke-width="1.5"/>`;
+    <circle r="3" fill="#ee3b2e" stroke="${INK}" stroke-width="1.5"/>`;
 }
 
 // ---------- 집 ----------
@@ -162,7 +206,7 @@ function tiles(x0, x1, y0, y1, slopeL, slopeR, step) {
   for (let y = y0 + step; y < y1 - 2; y += step) {
     const t = (y - y0) / (y1 - y0);
     const a = x0 + slopeL * (1 - t), b = x1 - slopeR * (1 - t);
-    s += line(a + 4, y, b - 4, y, '#b03c36', 2);
+    s += line(a + 4, y, b - 4, y, '#c4281f', 2);
   }
   return s;
 }
@@ -171,29 +215,29 @@ function house() {
   let s = '';
 
   // 2층 몸체
-  s += rect(780, 360, 440, 210, '#efe1c7');
+  s += rect(780, 360, 440, 210, '#fbf9f3');
   s += `<rect x="780" y="360" width="440" height="22" fill="#000" opacity=".12"/>`; // 처마 그림자
   // 셔터 박스 + 2층 큰 창
-  s += rect(820, 396, 58, 96, '#e8e3da');
-  for (let y = 404; y < 490; y += 8) s += line(824, y, 874, y, '#b9b1a4', 1.5);
+  s += rect(820, 396, 58, 96, '#eceaf2');
+  for (let y = 404; y < 490; y += 8) s += line(824, y, 874, y, '#a9a7b8', 1.5);
   s += glass(896, 398, 170, 90, { split: true });
-  s += rect(890, 392, 182, 8, '#d6cbb7');
+  s += rect(890, 392, 182, 8, '#e6e2da');
   // 2층 작은 세로 창
   s += glass(1120, 400, 46, 100);
   // 2층 처마 홈통
-  s += `<rect x="1214" y="378" width="10" height="190" fill="#c75a4e" stroke="${INK}" stroke-width="2"/>`;
+  s += `<rect x="1214" y="378" width="10" height="190" fill="#e0483c" stroke="${INK}" stroke-width="2"/>`;
 
   // 발코니
-  s += rect(812, 486, 290, 78, '#e4d4b8');
+  s += rect(812, 486, 290, 78, '#f3efe7');
   s += `<rect x="812" y="486" width="290" height="10" fill="#000" opacity=".08"/>`;
   s += rect(880, 496, 160, 52, 'none');
   for (let x = 892; x < 1040; x += 12) s += line(x, 500, x, 546, INK, 2);
   s += `<circle cx="830" cy="548" r="4" fill="${INK}"/><circle cx="1084" cy="548" r="4" fill="${INK}"/>`;
 
   // 2층 지붕 (모임지붕)
-  s += poly([[690, 370], [1300, 370], [1150, 248], [840, 248]], '#d65147');
+  s += poly([[690, 370], [1300, 370], [1150, 248], [840, 248]], '#ee3b2e');
   s += tiles(690, 1300, 248, 370, 150, 150, 16);
-  s += poly([[690, 370], [1300, 370], [1294, 382], [696, 382]], '#a33a34');
+  s += poly([[690, 370], [1300, 370], [1294, 382], [696, 382]], '#c22a20');
   s += line(840, 248, 1150, 248, INK, 4);
   s += `<polygon class="snow" points="${pts([[836, 244], [1154, 244], [1302, 366], [1290, 372], [1146, 262], [844, 262], [700, 372], [688, 366]])}"/>`;
 
@@ -207,28 +251,28 @@ function house() {
   s += `<g id="roof-clock" transform="translate(995 312)">${clockFace()}</g>`;
 
   // 1층 몸체
-  s += rect(620, 640, 690, 210, '#efe1c7');
+  s += rect(620, 640, 690, 210, '#fbf9f3');
   s += `<rect x="620" y="640" width="690" height="26" fill="#000" opacity=".13"/>`;
   // 1층 창 (보라색 윗창 + 큰 유리)
-  s += rect(700, 660, 92, 82, '#e8e3da');
-  for (let y = 668; y < 740; y += 8) s += line(704, y, 788, y, '#b9b1a4', 1.5);
-  s += rect(808, 660, 200, 24, '#7a72c9');
+  s += rect(700, 660, 92, 82, '#eceaf2');
+  for (let y = 668; y < 740; y += 8) s += line(704, y, 788, y, '#a9a7b8', 1.5);
+  s += rect(808, 660, 200, 24, '#5b6ee6');
   s += line(908, 660, 908, 684, INK, 2);
   s += glass(808, 690, 200, 120, { split: true });
   // 현관
-  s += rect(1046, 660, 110, 24, '#7a72c9');
-  s += rect(1060, 690, 82, 160, '#9a5a35');
+  s += rect(1046, 660, 110, 24, '#5b6ee6');
+  s += rect(1060, 690, 82, 160, '#d0813b');
   s += rect(1072, 706, 58, 128, 'none', 'stroke-width="2"');
   s += `<rect x="1084" y="774" width="34" height="6" fill="${INK}"/><circle cx="1128" cy="770" r="4" fill="#e8c35a" stroke="${INK}" stroke-width="1.5"/>`;
   s += glass(1166, 690, 36, 160);
   s += `<circle cx="1036" cy="716" r="7" fill="#f4efe4" stroke="${INK}" stroke-width="2"/>`; // 현관등
   // 1층 지붕 (차양 지붕)
-  s += poly([[540, 650], [1380, 650], [1290, 560], [630, 560]], '#d65147');
+  s += poly([[540, 650], [1380, 650], [1290, 560], [630, 560]], '#ee3b2e');
   s += tiles(540, 1380, 560, 650, 90, 90, 15);
-  s += poly([[540, 650], [1380, 650], [1374, 662], [546, 662]], '#a33a34');
+  s += poly([[540, 650], [1380, 650], [1374, 662], [546, 662]], '#c22a20');
   s += `<polygon class="snow" points="${pts([[626, 556], [1294, 556], [1384, 646], [1372, 652], [1288, 570], [632, 570], [548, 652], [536, 646]])}"/>`;
   // 왼쪽 처마 홈통
-  s += `<path d="M560,662 L560,690 L600,700" fill="none" stroke="#c75a4e" stroke-width="7" stroke-linecap="round"/>`;
+  s += `<path d="M560,662 L560,690 L600,700" fill="none" stroke="#e0483c" stroke-width="7" stroke-linecap="round"/>`;
   return s;
 }
 
@@ -237,25 +281,25 @@ function carport() {
   let s = '';
   // 기둥 · 곡선 받침
   for (const x of [1300, 1520]) {
-    s += `<rect x="${x - 5}" y="642" width="10" height="210" fill="#d9dbe2" stroke="${INK}" stroke-width="2"/>`;
-    s += `<path d="M${x},660 Q${x - 60},600 ${x - 130},592" fill="none" stroke="#d9dbe2" stroke-width="6"/>`;
+    s += `<rect x="${x - 5}" y="642" width="10" height="210" fill="#e9ebf2" stroke="${INK}" stroke-width="2"/>`;
+    s += `<path d="M${x},660 Q${x - 60},600 ${x - 130},592" fill="none" stroke="#e9ebf2" stroke-width="6"/>`;
     s += `<path d="M${x},660 Q${x - 60},600 ${x - 130},592" fill="none" stroke="${INK}" stroke-width="1.6"/>`;
   }
   // 반투명 지붕
-  s += poly([[1250, 600], [1540, 610], [1540, 626], [1250, 616]], '#e6e9f0');
+  s += poly([[1250, 600], [1540, 610], [1540, 626], [1250, 616]], '#dfe9f7');
   s += `<polygon points="${pts([[1252, 616], [1538, 626], [1538, 660], [1252, 640]])}" fill="#ffffff" opacity=".18"/>`;
   s += `<polygon class="snow" points="${pts([[1248, 600], [1542, 610], [1542, 600], [1400, 592], [1248, 594]])}"/>`;
   // 차고 안쪽 그림자
   s += `<rect x="1305" y="660" width="210" height="190" fill="#5c5560" opacity=".35"/>`;
   // 격자 대문
-  s += rect(1318, 740, 196, 112, 'none', 'stroke="#b88b4a" stroke-width="4"');
+  s += rect(1318, 740, 196, 112, 'none', 'stroke="#d09a4a" stroke-width="4"');
   let lattice = '';
   for (let x = 1290; x < 1540; x += 22) {
-    lattice += line(x, 852, x + 110, 740, '#c99a55', 3);
-    lattice += line(x, 740, x + 110, 852, '#c99a55', 3);
+    lattice += line(x, 852, x + 110, 740, '#e0aa56', 3);
+    lattice += line(x, 740, x + 110, 852, '#e0aa56', 3);
   }
   s += `<clipPath id="gate"><rect x="1318" y="740" width="196" height="112"/></clipPath><g clip-path="url(#gate)">${lattice}</g>`;
-  s += `<rect x="1318" y="736" width="196" height="8" fill="#b88b4a" stroke="${INK}" stroke-width="1.5"/>`;
+  s += `<rect x="1318" y="736" width="196" height="8" fill="#d09a4a" stroke="${INK}" stroke-width="1.5"/>`;
   return s;
 }
 
@@ -264,38 +308,38 @@ function wall() {
   let s = '';
   const x0 = 440, x1 = 1040, top = 790, bot = 862;
   // 생울타리 (담장 위로 보이는 부분)
-  s += rect(500, 748, 250, 54, '#4f8a4a', 'rx="6"');
-  s += rect(790, 748, 230, 54, '#4f8a4a', 'rx="6"');
-  for (let x = 512; x < 1010; x += 18) if (x < 740 || x > 800) s += `<path d="M${x},758 q6,-6 12,0" fill="none" stroke="#72a85e" stroke-width="3"/>`;
+  s += rect(500, 748, 250, 54, '#37ad35', 'rx="6"');
+  s += rect(790, 748, 230, 54, '#37ad35', 'rx="6"');
+  for (let x = 512; x < 1010; x += 18) if (x < 740 || x > 800) s += `<path d="M${x},758 q6,-6 12,0" fill="none" stroke="#73d65e" stroke-width="3"/>`;
   s += `<rect class="snow" x="498" y="740" width="254" height="14" rx="7"/><rect class="snow" x="788" y="740" width="234" height="14" rx="7"/>`;
   // 블록 담장
-  s += rect(x0, top, x1 - x0, bot - top, '#e3bf6a');
-  for (let y = top + 36; y < bot; y += 36) s += line(x0, y, x1, y, '#b8913f', 2);
+  s += rect(x0, top, x1 - x0, bot - top, '#f7dc80');
+  for (let y = top + 36; y < bot; y += 36) s += line(x0, y, x1, y, '#d6b24f', 2);
   let row = 0;
   for (let y = top; y < bot; y += 36, row++) {
-    for (let x = x0 + (row % 2 ? 40 : 0); x < x1; x += 80) s += line(x, y, x, Math.min(y + 36, bot), '#b8913f', 2);
+    for (let x = x0 + (row % 2 ? 40 : 0); x < x1; x += 80) s += line(x, y, x, Math.min(y + 36, bot), '#d6b24f', 2);
   }
   // 담장 위 기둥 블록 (올라온 부분)
   for (const x of [440, 750, 1000]) {
-    s += rect(x, 744, 40, 50, '#e3bf6a');
-    s += line(x, 768, x + 40, 768, '#b8913f', 2);
+    s += rect(x, 744, 40, 50, '#f7dc80');
+    s += line(x, 768, x + 40, 768, '#d6b24f', 2);
   }
   // 담장 왼쪽 옆면 (입체)
-  s += poly([[440, 744], [410, 760], [410, 872], [440, 862]], '#c9a256');
+  s += poly([[440, 744], [410, 760], [410, 872], [440, 862]], '#e5c564');
   s += `<rect x="${x0}" y="${top}" width="${x1 - x0}" height="12" fill="#fff" opacity=".18"/>`;
   s += `<rect class="snow" x="${x0 - 4}" y="${top - 6}" width="${x1 - x0 + 8}" height="10" rx="5"/>`;
   for (const x of [440, 750, 1000]) s += `<rect class="snow" x="${x - 3}" y="737" width="46" height="10" rx="5"/>`;
 
   // 벽돌 대문 기둥
   for (const x of [1040, 1250]) {
-    s += rect(x, 728, 58, 134, '#c4553f');
-    for (let y = 740; y < 862; y += 12) s += line(x, y, x + 58, y, '#8f3a2c', 1.5);
-    for (let y = 728, r = 0; y < 862; y += 12, r++) s += line(x + (r % 2 ? 14 : 29), y, x + (r % 2 ? 14 : 29), y + 12, '#8f3a2c', 1.5);
-    s += rect(x - 4, 720, 66, 12, '#b0493a');
+    s += rect(x, 728, 58, 134, '#e2533a');
+    for (let y = 740; y < 862; y += 12) s += line(x, y, x + 58, y, '#b33a28', 1.5);
+    for (let y = 728, r = 0; y < 862; y += 12, r++) s += line(x + (r % 2 ? 14 : 29), y, x + (r % 2 ? 14 : 29), y + 12, '#b33a28', 1.5);
+    s += rect(x - 4, 720, 66, 12, '#c94632');
     s += `<rect class="snow" x="${x - 6}" y="712" width="70" height="12" rx="6"/>`;
   }
   // 우편함 · 문패 · 인터폰
-  s += rect(1052, 742, 34, 40, '#d65147', 'rx="4"');
+  s += rect(1052, 742, 34, 40, '#ee3b2e', 'rx="4"');
   s += line(1058, 754, 1080, 754, INK, 2);
   s += rect(1060, 794, 22, 30, '#f4efe4', 'rx="3"');
   // 대문 사이 계단
@@ -311,11 +355,22 @@ function haloLayer(wins) {
     + `<ellipse cx="${x + w / 2}" cy="${y + h + 10}" rx="${w * 0.6}" ry="${Math.min(40, h * 0.35)}" fill="#ffb84a" opacity=".6"/>`).join('')}</g>`;
 }
 
+// 집 크기: 바닥(960, 884)을 기준으로 줄여요
+const HOUSE_SCALE = 0.72;
+const HOUSE_T = `translate(960 878) scale(${HOUSE_SCALE}) translate(-960 -884)`;
+
+// 모든 선을 같은 굵기로 (시계 바늘 · 해 테두리만 그대로)
+function normalizeStrokes(svg) {
+  return svg.replace(/<(line|rect|polygon|path|circle|ellipse)\b([^>]*?)stroke-width="[\d.]+"/g, (m, tag, mid) =>
+    /class="hand-|id="sun-ring"/.test(m) ? m : `<${tag}${mid}stroke-width="${SW}"`);
+}
+
 // ---------- 장면 전체 ----------
 export function buildScene() {
   WINS.length = 0;
   const bg = backBuildings();
-  const trees = treeLine();
+  const land = landscape();
+  const road = street();
   const h = house();
   const cp = carport();
   const wl = wall();
@@ -326,7 +381,7 @@ export function buildScene() {
     + `<rect x="${x}" y="${y}" width="${w}" height="${hh}" fill="none" stroke="${INK}" stroke-width="${SW}"/>`
     + (split ? line(x + w / 2, y, x + w / 2, y + hh, INK, 2.5) : '')).join('');
 
-  return `
+  return normalizeStrokes(`
 <svg id="scene" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMax slice" xmlns="http://www.w3.org/2000/svg">
   <defs>
     <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
@@ -358,10 +413,9 @@ export function buildScene() {
   </defs>
 
   <rect width="${W}" height="${H}" fill="url(#sky)"/>
-  <rect width="${W}" height="${H}" filter="url(#blotch)" opacity=".5"/>
   <g id="stars" opacity="0">${stars()}</g>
 
-  <g id="sun"><circle r="90" fill="url(#sun-glow)"/><circle r="30" fill="#ffe08a" stroke="#f2b84b" stroke-width="3"/></g>
+  <g id="sun"><circle r="90" fill="url(#sun-glow)"/><circle id="sun-ring" r="30" fill="#ffd84a" stroke="#f2a93b" stroke-width="3"/></g>
   <g id="moon">
     <circle r="70" fill="url(#sun-glow)" opacity="0.45"/>
     <circle r="26" fill="#fff2c4"/>
@@ -376,28 +430,23 @@ export function buildScene() {
   </g>
 
   <g id="land">
-    ${bg}
-    ${trees}
-    <rect x="0" y="640" width="${W}" height="200" fill="url(#haze)"/>
-    <!-- 땅 -->
-    <rect x="0" y="830" width="${W}" height="${H - 830}" fill="url(#ground)"/>
-    ${cypress(1600, 840, 330, 70)}
-    ${cypress(1680, 840, 260, 60)}
-    ${cypress(1540, 840, 220, 54)}
-    ${cp}
-    ${h}
-    <g id="fg">
-      ${shrub(560, 712, 60)}
-      ${shrub(1022, 724, 40)}
-      ${wl}
-    </g>
-    <!-- 집 아래 바닥 · 그림자 -->
-    <polygon points="${pts([[380, 862], [1580, 862], [1610, 884], [350, 884]])}" fill="#d9d2d4" stroke="${INK}" stroke-width="2.5"/>
-    <rect x="410" y="858" width="1140" height="6" fill="#000" opacity=".12"/>
-    <g fill="${INK}" opacity=".75">
-      <ellipse cx="620" cy="930" rx="16" ry="5"/><ellipse cx="660" cy="938" rx="7" ry="3"/>
-      <ellipse cx="1210" cy="918" rx="11" ry="4"/><ellipse cx="1480" cy="905" rx="18" ry="5"/>
-      <ellipse cx="460" cy="1000" rx="22" ry="5" opacity=".4"/><ellipse cx="1350" cy="990" rx="26" ry="6" opacity=".4"/>
+    ${land}
+    <g transform="translate(960 790) scale(0.78) translate(-960 -720)">${bg}</g>
+    ${road}
+    <!-- 집과 마당: 화면에서 작게 보이도록 줄여요 -->
+    <g transform="${HOUSE_T}">
+      ${cypress(1600, 862, 330, 70)}
+      ${cypress(1680, 862, 260, 60)}
+      ${cypress(1540, 862, 220, 54)}
+      ${cp}
+      ${h}
+      <g id="fg">
+        ${shrub(560, 712, 60)}
+        ${shrub(1022, 724, 40)}
+        ${wl}
+      </g>
+      <!-- 집 아래 바닥 -->
+      <polygon points="${pts([[380, 862], [1580, 862], [1610, 884], [350, 884]])}" fill="#e7e2e6" stroke="${INK}" stroke-width="${SW}"/>
     </g>
   </g>
 
@@ -414,18 +463,16 @@ export function buildScene() {
   <!-- 밤에 켜지는 창문 불빛 -->
   <mask id="glow-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}">
     <rect width="${W}" height="${H}" fill="#fff"/>
-    <g filter="url(#to-black)"><use href="#fg"/></g>
+    <g transform="${HOUSE_T}" filter="url(#to-black)"><use href="#fg"/></g>
   </mask>
-  <g id="window-glow" opacity="0" mask="url(#glow-mask)">${glow}</g>
+  <g id="window-glow" opacity="0" mask="url(#glow-mask)"><g transform="${HOUSE_T}">${glow}</g></g>
   <!-- 내 그림: 밤에 켜지는 창문 불빛 (직접 그린 네모) -->
   <g id="custom-glow" opacity="0" pointer-events="none"></g>
   <!-- 내 그림: 자리 맞추기 화면에서 보이는 테두리 -->
   <g id="custom-edit" style="display:none"></g>
-  <!-- 종이 질감 -->
-  <rect width="${W}" height="${H}" filter="url(#paper)" opacity=".22" pointer-events="none"/>
   <!-- 쌓인 눈 -->
   <path id="snow-bank" class="snow" d=""/>
-</svg>`;
+</svg>`);
 }
 
 // ---------- 시간에 따른 하늘 ----------
@@ -433,11 +480,11 @@ export function buildScene() {
 const SKY = [
   [0, '#121840', '#1f2558', '#2d2f62', '#2b3166', 0, 1],
   [4.5, '#141b48', '#232a60', '#33366c', '#2e346a', 0, 1],
-  [6, '#8a8ed0', '#d9a9c2', '#f7c6b2', '#c78a9a', 0.15, 0.35],
-  [7.5, '#7cc0ee', '#bfe0f3', '#e2f1f7', '#ffffff', 0, 0],
-  [16, '#7cc0ee', '#bfe0f3', '#e2f1f7', '#ffffff', 0, 0],
-  [17.3, '#f5cf5a', '#f6c14c', '#f29a3e', '#a8473b', 0.22, 0],     // 노을 (노랑 → 주황)
-  [18.4, '#8a6aa6', '#e2876a', '#f08a50', '#7a3a4a', 0.28, 0.3],
+  [6, '#7f86e0', '#b7a8e6', '#f4c3cf', '#ffffff', 0.08, 0.2],
+  [7.5, '#3d9cf0', '#7fc2f7', '#bfe3ff', '#ffffff', 0, 0],
+  [16, '#3d9cf0', '#7fc2f7', '#bfe3ff', '#ffffff', 0, 0],
+  [17.3, '#8e8ae0', '#c9a6dc', '#f6b8b0', '#ffffff', 0.1, 0],     // 노을 (노랑 → 주황)
+  [18.4, '#6c62c4', '#d98aa8', '#f4a27e', '#e8d8f0', 0.18, 0.3],
   [19.6, '#1a2256', '#2c2f68', '#3b3f7e', '#30356c', 0, 0.9],
   [24, '#121840', '#1f2558', '#2d2f62', '#2b3166', 0, 1],
 ];

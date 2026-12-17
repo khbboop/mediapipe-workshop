@@ -15,13 +15,22 @@ body.bg-winter #snowfall { display: block; }
 .snow { fill: #fbfdff; display: none; }
 body.bg-winter .snow { display: inline; }
 :root {
-  --glass: #b9d3df; --far-glass: #c7d9e2;
-  --trees: #9cb36a; --trees-hi: #b5c77e;
+  --glass: #aee0ff; --far-glass: #bfe4ff;
+  --trees: #5cc04a; --trees-hi: #8fdc6a;
   --ground-1: #d2cfd8; --ground-2: #bdb6cc; --haze: #e6e2e6;
+  --mtn-1: #7cc3c4; --mtn-2: #5fb98f;
+  --hill-1: #8ad55c; --hill-2: #6cc548; --hill-line: #4fae35;
+  --tree: #43b43e; --tree-hi: #7fd862;
+  --walk: #e6e3f0; --walk-line: #c9c4dc; --curb: #cfcbe2;
+  --road: #9e9be6; --road-dot: #8a86d8;
 }
 body.bg-winter {
   --trees: #dfe6ee; --trees-hi: #f3f6fa;
   --ground-1: #eef1f7; --ground-2: #d9dfee; --haze: #f4f6fa;
+  --mtn-1: #e4eef8; --mtn-2: #d6e5f3;
+  --hill-1: #f2f6fb; --hill-2: #e6eef8; --hill-line: #cfdcec;
+  --tree: #3fa046; --tree-hi: #6cc86a;
+  --walk: #eef1f8; --curb: #dfe5f2;
 }
 .reflect { fill: #fff; opacity: .35; pointer-events: none; }
 

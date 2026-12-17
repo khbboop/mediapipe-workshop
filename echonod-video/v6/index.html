@@ -369,6 +369,21 @@ for (let i = 0; i < 1; i++) { // 고를 노래 한 줄만 튀어나옴
     rz: (i % 2 ? .05 : -.05) * (i ? 1 : 0), rx: i ? .1 : 0, scale: i ? 1.02 : 1.14,
     press: i ? 0 : 6.62, hole: 0xFFFFFF, clean: true, noShadow: true, seq: [[0, 'app_sheet0'], [6.75, 'app_sheet1']], settle: i ? { t: 6.6, to: .35 } : null }));
 }
+const EQ = (() => { // 고른 노래의 재생 표시(막대 3개)가 음악에 맞춰 움직임
+  const P = rows[0], L = x => (x - 184.9) * .01, Y = y => -(y - 254.7) * .01;
+  const mk = (w, h, c, z) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: c, transparent: true, depthWrite: false })); m.position.z = z; m.renderOrder = 3; P.m.add(m); return m; };
+  const bg = mk(.22, .135, coolHex(0xFFFFFF), .002); bg.position.set(L(88.3), Y(256), .002);
+  const bars = [79.3 + 1, 87.7 + 1.15, 95 + 1].map(x => { const b = mk(.022, 1, 0x9B96A8, .003); b.position.x = L(x); return b; });
+  return { upd(t) {
+    const on = lin(t, 6.72, 6.9), op = P.face.uniforms.op.value;
+    bg.material.opacity = op; bg.visible = P.m.visible;
+    bars.forEach((b, i) => {
+      const h = 2.5 + 7 * Math.abs(Math.sin(t * SLOW * (7.1 + i * 2.3) + i * 1.7)) * (.6 + .4 * Math.abs(Math.sin(t * SLOW * 3.1 + i)));
+      b.scale.y = Math.max(.001, h * .01); b.position.y = Y(261.3) + h * .005;
+      b.material.opacity = op * on; b.visible = P.m.visible && on > 0;
+    });
+  } };
+})();
 const chips = [[19, 108], [135, 119], [261, 108]].map(([x, w], i) => pop(PA, x, 615.5, w, 32, { hole: 0xFFFFFF, clean: true, noShadow: true, t0: 7.45 + .08 * i, t1: 8.45, lift: 1.1, out: 0, ph: 0, rad: 16, scale: 1.12, seq: [[0, 'app_sheet1']] }));
 const pMsg = pop(PA, 19, 657, 332, 43, { hole: 0xFFFFFF, clean: true, noShadow: true, outDur: .5, t0: 7.6, t1: 8.95, lift: 1.5, rad: 12, scale: 1.18, wipe: { a: 'app_sheet2', b: 'app_sheet1', from: .03, to: .03, t0: 0, t1: 1 } });
 pMsg.o.wipe = { a: 'app_sheet2', b: 'app_sheet1', from: .06, to: .62, t0: 7.85, t1: 8.5 }; // 글자가 타이핑되듯 드러남 (왼쪽=sheet2)
@@ -409,7 +424,7 @@ const mapPatch = (() => {
         #include <colorspace_fragment>
       }` });
   const p = new THREE.Mesh(new THREE.PlaneGeometry(w, h), m); p.renderOrder = 1;
-  p.position.copy(CAR.px(638 + (x0 + x1) / 2 - 178, 168 + (y0 + y1) / 2 - 226, .004)); CAR.g.add(p); return p;
+  p.position.copy(CAR.px(638 + (x0 + x1) / 2 - 178, 168 + (y0 + y1) / 2 - 226, .012)); CAR.g.add(p); return p;  // 화면보다 살짝 위: 같은 깊이면 줄무늬로 지직거림
 })();
 // 폰 B : 쌓인다
 const libPins = [[61, 165], [140, 165], [235, 190], [300, 162], [65, 226], [178, 226], [315, 210], [60, 288], [105, 292], [153, 290], [240, 275], [315, 265]];
@@ -614,7 +629,7 @@ function update(t) {
   // 폰 A 살짝 떠 있음
   PA.g.position.y = 5 + Math.sin(t * 1.3) * .06; PA.g.rotation.y = Math.sin(t * .4) * .05;
   CAR.g.rotation.y = Math.sin(t * .5) * .01;
-  updDevice(PA, t); updDevice(CAR, t); updDevice(PB, t); NPB.upd(t);
+  updDevice(PA, t); updDevice(CAR, t); updDevice(PB, t); NPB.upd(t); EQ.upd(t);
   mapPatch.material.uniforms.map.value = TEX.app_lib; mapPatch.material.uniforms.op.value = eio(lin(t, 20.15, 20.45)); mapPatch.visible = t > 19.9 && t < 21;
 
   // 오브
@@ -710,7 +725,7 @@ const CALL = [
   [17.0, 17.6, () => popCorners(pNP)[1], '', '지금 재생 중', '가족이 건넨 노래가 흘러요', CAR],
   [17.65, 18.35, () => pLike.m.getWorldPosition(V()), '', '담기', '마음에 든 노래를 담아요', CAR],
   [18.45, 19.2, () => pLeave.m.getWorldPosition(V()), '', '이 자리에 노래 남기기', '지금 이 장소에 노래가 남아요', CAR],
-  [21.05, 21.85, () => devW(PB, 178, 200, 1.2), '', '남긴 자리', '노래가 남은 곳을 지도에서', PB],
+  [21.05, 22.0, () => devW(PB, 178, 200, 1.2), '', '남긴 자리', '노래가 남은 곳을 지도에서', PB],
   [22.2, 22.95, () => devW(PB, 75, 398, 2.1), '', '플레이리스트', '차에서 나올 노래를 골라요', PB],
 ];
 CALL.sort((a, b) => a[0] - b[0]).forEach((c, i) => { c[3] = String(i + 1).padStart(2, '0'); });
@@ -856,7 +871,7 @@ function hud(t) {
       logoPaths.forEach((p, i) => {
         const kk = eio(lin(k, i * .07, i * .07 + .5));
         if (kk <= 0) return;
-        const u = (LOGO[i][0] - 138) / 818, c = ((t - 29) % 3.5) / 1.65 * 1.4 - .2, g = (u - c) / .12;
+        const u = (LOGO[i][0] - 138) / 818, c = ((t - 29) % 2.6) / 1.15 * 1.4 - .2, g = (u - c) / .12;
         const wav = t > 29 ? -30 * Math.exp(-g * g) * lin(t, 29, 29.5) : 0;
         ctx.save(); ctx.translate(0, wav + 2.5 * Math.sin(6.283 * (t / 5.3 + i * .37)));
         ctx.setLineDash([logoLen[i] * kk, logoLen[i] * 2]); ctx.stroke(p); ctx.restore();
@@ -888,7 +903,7 @@ function dim(a, b, label, k) { // 치수선
 // ───────────────────────── 프레임 ─────────────────────────
 // 시간 휨: 가족 고르기를 조금 늘리고, 그만큼 종이비행기 비행을 줄임 (전체 길이·이후 타이밍 그대로)
 const ss = (a, b, x) => { const k = clamp((x - a) / (b - a)); return k * k * (3 - 2 * k); };
-const warpT = (u) => u - WARP * ss(4.4, 6.1, u) + WARP * ss(10.0, 13.1, u);
+const warpT = (u) => u - WARP * ss(4.4, 6.1, u) + WARP * ss(10.0, 13.1, u) + .4 * ss(13.3, 16.6, u) - .6 * ss(19.55, 21.0, u) - .3 * ss(21.0, 22.1, u); // 03→04 지도 전환·남긴 자리를 천천히 (끝의 로고 정지 시간을 그만큼 줄임)
 const WARP = .45;
 function renderFrame(f) {
   const t = warpT(f / FPS / SLOW);

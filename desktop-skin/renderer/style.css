@@ -42,7 +42,10 @@ body.bg-winter {
   width: 70px; height: 26px; background: #f5d75b; border: 2.5px solid #3d3550;
   clip-path: polygon(0 0, 100% 0, 92% 50%, 100% 100%, 0 100%, 8% 50%);
 }
-#memo .memo-face { position: absolute; top: 10px; right: 14px; width: 54px; }
+#memo .memo-face { position: absolute; top: 10px; right: 14px; width: 54px; cursor: pointer; }
+#memo .memo-face.custom { top: -6px; right: 6px; width: 72px; height: 60px; }
+/* 흰 배경 그림도 종이에 자연스럽게 섞이게 (multiply) */
+#memo .memo-face img { width: 100%; height: 100%; object-fit: contain; mix-blend-mode: multiply; }
 #memo h2 { margin: 6px 0 8px; font-size: 18px; border-bottom: 2px solid #cbbfa6; padding-bottom: 6px; }
 #memo ul { list-style: none; margin: 0; padding: 0; }
 #memo li { display: flex; align-items: center; gap: 8px; border-bottom: 2px solid #e2d6bd; padding: 5px 0; }
@@ -81,7 +84,7 @@ body.mode-desktop #dock .bubble:not(.keep) { display: none; }
 .bubble:hover { transform: translateY(-6px) scale(1.08); }
 .bubble.drop { outline: 3px dashed #f08a7e; outline-offset: 3px; }
 .bubble.active { border-color: #e8a04b; box-shadow: 0 0 0 3px #e8a04b88, 0 4px 10px rgba(200,160,60,.35); }
-.bubble img { width: 34px; height: 34px; object-fit: contain; border-radius: 6px; pointer-events: none; }
+.bubble img { width: 38px; height: 38px; object-fit: contain; border-radius: 6px; pointer-events: none; mix-blend-mode: multiply; }
 .bubble .unset { position: absolute; right: -2px; top: -2px; width: 14px; height: 14px; border-radius: 50%; background: #f08a7e; border: 2px solid #fff; }
 
 /* ---------- 바탕화면 아이콘 ---------- */

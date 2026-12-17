@@ -5,9 +5,15 @@ import { buildScene, updateSky, updateClock, updateSnowBank, setCustomImage, upd
 const api = window.skin || {
   preview: true,
   open: async t => { if (/^https?:/.test(t)) window.open(t, '_blank'); else toast(`미리보기에서는 열 수 없어요: ${t}`); },
-  pick: kind => kind !== 'bg' ? (toast('미리보기에서는 파일을 고를 수 없어요'), Promise.resolve(null)) : new Promise(res => {
+  // 미리보기: 그림은 고를 수 있어요 (방울 · 메모지 그림은 저장되도록 dataURL로)
+  pick: kind => !['bg', 'image'].includes(kind) ? (toast('미리보기에서는 파일을 고를 수 없어요'), Promise.resolve(null)) : new Promise(res => {
     const f = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/*' });
-    f.onchange = () => res(f.files[0] ? URL.createObjectURL(f.files[0]) : null);
+    f.onchange = () => {
+      const file = f.files[0];
+      if (!file) return res(null);
+      if (kind === 'bg') return res(URL.createObjectURL(file));
+      const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(file);
+    };
     f.click();
   }),
   fileIcon: async () => null,
@@ -39,6 +45,7 @@ const DEFAULT = () => ({
   bg: 'normal',
   iconMode: 'dock',
   memoVisible: true,
+  memoFace: null,
   memo: ['과제 제출하기', '장보기', '운동 30분', '엄마한테 전화'].map(t => ({ t, d: false })),
   dock: structuredClone(DEFAULT_DOCK),
   winterMs: 0,
@@ -129,6 +136,11 @@ snow();
 // ---------- 메모지 ----------
 function renderMemo() {
   $('#memo').classList.toggle('hidden', !state.memoVisible);
+  const face = $('.memo-face');
+  if (!face.dataset.svg) face.dataset.svg = face.innerHTML;
+  face.innerHTML = state.memoFace ? '' : face.dataset.svg;
+  if (state.memoFace) face.append(el('img', { src: state.memoFace, alt: '' }));
+  face.classList.toggle('custom', !!state.memoFace);
   const ul = $('#memo-list');
   ul.replaceChildren(...state.memo.map((m, i) => {
     const input = el('input', { value: m.t, placeholder: '할 일 적기' });
@@ -139,6 +151,19 @@ function renderMemo() {
   }));
 }
 $('.memo-hide').onclick = () => setMemo(false);
+// 메모지 귀퉁이 얼굴: 누르거나 오른쪽 클릭하면 내 그림으로 바꿔요
+async function pickMemoFace() {
+  const p = await api.pick('image');
+  if (p) { state.memoFace = p; save(); renderMemo(); }
+}
+$('.memo-face').onclick = pickMemoFace;
+$('.memo-face').oncontextmenu = e => {
+  e.preventDefault();
+  menu(e, [
+    { text: '메모지 그림 바꾸기', run: pickMemoFace },
+    ...(state.memoFace ? [{ text: '기본 그림으로', run: () => { state.memoFace = null; save(); renderMemo(); } }] : []),
+  ]);
+};
 function setMemo(v) { state.memoVisible = v; save(); renderMemo(); renderSettings(); }
 
 // ---------- 비눗방울 ----------

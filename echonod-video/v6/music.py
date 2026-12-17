@@ -1,211 +1,129 @@
-"""ECHO NOD 40초 영상용 배경음악 합성 (128 BPM, 약 21마디 = 40초).
-  6    : 차 안 탑승 장면 — 킥 빠진 브레이크다운 → 7마디에 다시 들어옴
-
-구성 (마디 단위, 1마디 = 1.875초)
-  0-1  : 인트로 빌드 (아르페지오 + 하이햇 + 스네어 롤 + 라이저)
-  2-13 : 메인 그루브 (킥, 클랩, 오프비트 베이스, 코드 스탭, 아르페지오)
-  12   : 마디 끝 라이저 → 14 마디 드롭 (로고 직전)
-  14-15: 마지막 그루브 → 30초에서 코드 링아웃
+"""ECHO NOD 40초 영상용 배경음악 — 에코가 번지는 파스텔톤 (102.4 BPM, 1마디 = 2.34초).
+부드러운 패드 + 종소리 아르페지오(핑퐁 딜레이) + 잔잔한 비트 + 긴 리버브.
+  0-2마디  : 패드와 종소리만 (인트로)
+  2-       : 살짝 숨 쉬는 킥·셰이커·서브 베이스가 들어옴
+  6-8마디  : 차 탑승 — 비트 빠지고 종소리 에코만
+  14마디~  : 엔딩 — 큰 화음이 울리며 길게 사라짐
+사용: python3 music.py music_base.wav
 """
-import numpy as np
-from scipy.signal import butter, sosfilt
-from scipy.io import wavfile
 import sys
+import numpy as np
+from scipy.io import wavfile
+from scipy.signal import butter, sosfilt, fftconvolve
 
 SR = 44100
-BPM = 128 / 1.25  # 영상을 1.25배 느리게 → 마디가 장면 전환에 그대로 맞음
+BPM = 128 / 1.25
 BEAT = 60 / BPM
 BAR = BEAT * 4
-OFF = 0.0  # 음악 0.65초 지점부터 사용 → 마디 2(드롭)가 영상 3.1초(다이브)에 맞음
-DUR = 40.0 + OFF
+DUR = 40.0
 N = int(SR * DUR)
-rng = np.random.default_rng(7)
-out = np.zeros((N, 2))
+rng = np.random.default_rng(11)
+dry = np.zeros((N, 2)); wet = np.zeros((N, 2)); echo = np.zeros((N, 2))
 
 
-def t_arr(sec):
-    return np.arange(int(sec * SR)) / SR
+def T(sec): return np.arange(int(sec * SR)) / SR
+def midi(n): return 440 * 2 ** ((n - 69) / 12)
+def filt(x, kind, f): return sosfilt(butter(2, f, btype=kind, fs=SR, output='sos'), x)
 
 
-def add(sig, start, gain=1.0, pan=0.0):
-    i = int(start * SR)
-    if i >= N:
-        return
-    sig = sig[: N - i]
-    l = np.cos((pan + 1) * np.pi / 4)
-    r = np.sin((pan + 1) * np.pi / 4)
-    out[i : i + len(sig), 0] += sig * gain * l * 1.414
-    out[i : i + len(sig), 1] += sig * gain * r * 1.414
-
-
-def filt(x, kind, f):
-    sos = butter(2, f, btype=kind, fs=SR, output="sos")
-    return sosfilt(sos, x)
-
-
-def midi(n):
-    return 440 * 2 ** ((n - 69) / 12)
-
-
-def saw(f, t):
-    return 2 * ((f * t) % 1) - 1
+def add(buf, sig, t0, g=1.0, pan=0.0):
+    i = int(t0 * SR)
+    if i >= N or i + len(sig) <= 0: return
+    if i < 0: sig = sig[-i:]; i = 0
+    sig = sig[:N - i]; l, r = np.cos((pan + 1) * np.pi / 4), np.sin((pan + 1) * np.pi / 4)
+    buf[i:i + len(sig), 0] += sig * g * l * 1.414; buf[i:i + len(sig), 1] += sig * g * r * 1.414
 
 
 # ---------- 악기 ----------
-def kick():
-    t = t_arr(0.35)
-    f = 48 + 110 * np.exp(-t * 28)
-    ph = 2 * np.pi * np.cumsum(f) / SR
-    s = np.sin(ph) * np.exp(-t * 7.5)
-    s += 0.35 * np.exp(-t * 200) * rng.standard_normal(len(t)) * 0.3
-    return np.tanh(s * 1.6)
-
-
-def clap():
-    t = t_arr(0.28)
-    n = rng.standard_normal(len(t))
-    env = np.exp(-t * 22)
-    for d in (0.0, 0.011, 0.022):
-        env += 0.6 * np.exp(-np.maximum(t - d, 0) * 140) * (t >= d)
-    return filt(n * env, "bandpass", [900, 2600]) * 1.4
-
-
-def hat(open_=False):
-    t = t_arr(0.22 if open_ else 0.05)
-    n = rng.standard_normal(len(t))
-    env = np.exp(-t * (14 if open_ else 90))
-    return filt(n * env, "highpass", 7500) * 0.6
-
-
-def snare():
-    t = t_arr(0.18)
-    n = filt(rng.standard_normal(len(t)), "bandpass", [1500, 6000])
-    tone = np.sin(2 * np.pi * 190 * t) * np.exp(-t * 30)
-    return (n * np.exp(-t * 25) + 0.5 * tone) * 0.8
-
-
-def pluck(note, length=0.16):
-    t = t_arr(length)
-    f = midi(note)
-    s = 0.6 * np.sign(np.sin(2 * np.pi * f * t)) + 0.4 * saw(f * 1.005, t)
-    s = filt(s, "lowpass", 4200)
-    return s * np.exp(-t * 18)
-
-
-def supersaw(notes, length, cutoff=3200):
-    t = t_arr(length)
-    s = np.zeros(len(t))
+def pad(notes, length):
+    t = T(length); s = np.zeros(len(t))
     for n in notes:
         f = midi(n)
-        for d in (-0.12, -0.05, 0, 0.05, 0.12):
-            s += saw(f * 2 ** (d / 12), t + rng.random() / f)
-    s /= len(notes) * 5
-    s = filt(s, "lowpass", cutoff)
-    a = np.minimum(t / 0.005, 1)
-    rel = np.clip((length - t) / 0.04, 0, 1)
-    return s * a * rel * np.exp(-t * 2.5)
+        for d in (-.07, .0, .07):
+            ph = rng.random() * 6.28
+            s += np.sin(2 * np.pi * f * 2 ** (d / 12) * t + ph) + .25 * np.sin(4 * np.pi * f * 2 ** (d / 12) * t + ph)
+    s /= len(notes) * 3
+    env = np.minimum(t / 1.1, 1) * np.clip((length - t) / 1.4, 0, 1)
+    return filt(s, 'lowpass', 1800) * env * (1 + .08 * np.sin(2 * np.pi * .3 * t))
 
 
-def bass(note, length):
-    t = t_arr(length)
-    f = midi(note)
-    s = saw(f, t) * 0.7 + np.sin(2 * np.pi * f * t) * 0.6
-    s = filt(s, "lowpass", 520)
-    env = np.minimum(t / 0.004, 1) * np.clip((length - t) / 0.02, 0, 1)
-    return s * env
+def bell(note, length=1.6):
+    t = T(length); f = midi(note)
+    s = np.sin(2 * np.pi * f * t) * np.exp(-t * 3.2) + .35 * np.sin(2 * np.pi * f * 2.76 * t) * np.exp(-t * 7) \
+        + .18 * np.sin(2 * np.pi * f * 5.4 * t) * np.exp(-t * 12)
+    return s * np.minimum(t / .004, 1)
 
 
-def riser(length):
-    t = t_arr(length)
-    n = rng.standard_normal(len(t))
-    out_ = np.zeros(len(t))
-    seg = 2048
-    for i in range(0, len(t), seg):
-        frac = i / len(t)
-        f = 400 + 9000 * frac ** 2
-        out_[i : i + seg] = filt(n[i : i + seg], "bandpass", [f * 0.7, min(f * 1.4, 20000)])
-    sweep = np.sin(2 * np.pi * np.cumsum(300 + 1500 * (t / length) ** 2) / SR) * 0.15
-    return (out_ + sweep) * (t / length) ** 2
+def kick():
+    t = T(.4); f = 45 + 70 * np.exp(-t * 22)
+    return np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t * 8) * .9
 
 
-def crash():
-    t = t_arr(2.2)
-    n = rng.standard_normal(len(t))
-    return filt(n, "highpass", 4000) * np.exp(-t * 2.2) * 0.5
+def shaker():
+    t = T(.09); return filt(rng.standard_normal(len(t)), 'bandpass', [5000, 11000]) * np.exp(-t * 45) * .5
 
 
-# ---------- 화성: C - G - Am - F (밝은 I-V-vi-IV) ----------
-PROG = [
-    (48, [60, 64, 67, 72]),  # C
-    (43, [59, 62, 67, 71]),  # G
-    (45, [60, 64, 69, 72]),  # Am
-    (41, [60, 65, 69, 72]),  # F
-]
-ARP = [0, 1, 2, 3, 2, 1, 2, 3]
+def snap():
+    t = T(.25); n = filt(rng.standard_normal(len(t)), 'bandpass', [1200, 4000])
+    return n * np.exp(-t * 30) * .6
 
-K, CL, OH = kick(), clap(), hat(True)
-duck = np.ones(N)  # 사이드체인
-step = BEAT / 4
 
-for bar in range(18):
-    b0 = bar * BAR
-    root, chord = PROG[bar % 4]
-    intro = bar < 2 or bar == 6 or bar >= 15
-    end = bar >= 15
-    if end:
-        continue
-    for beat in range(4):
-        tb = b0 + beat * BEAT
-        if not intro:
-            add(K, tb, 0.95)
-            i = int(tb * SR)
-            L = int(0.18 * SR)
-            if i < N:
-                seg = min(L, N - i)
-                duck[i : i + seg] = np.minimum(duck[i : i + seg], 0.35 + 0.65 * np.linspace(0, 1, seg) ** 0.7)
-            if beat in (1, 3):
-                add(CL, tb, 0.55)
-            add(OH, tb + BEAT / 2, 0.22, 0.3)
-            # 오프비트 베이스 (8분)
-            add(bass(root, BEAT / 2 * 0.9), tb + BEAT / 2, 0.55)
-            add(bass(root + 12, BEAT / 4 * 0.8), tb + BEAT * 0.75, 0.25)
-        for s16 in range(4):
-            acc = 0.16 if s16 % 2 == 0 else 0.09
-            add(hat(), tb + s16 * step, acc, -0.3 + 0.2 * s16)
-    # 아르페지오 16분
-    for s in range(16):
-        n = chord[ARP[s % 8]] + 12
-        add(pluck(n), b0 + s * step, 0.16 if intro else 0.13, 0.4 if s % 2 else -0.4)
-    # 코드 스탭 (오프비트 + 싱코페이션)
-    if not intro:
-        for pos in (0.5, 1.5, 2.25, 3.0, 3.5):
-            add(supersaw(chord, BEAT * 0.35), b0 + pos * BEAT, 0.42)
-    else:
-        add(supersaw(chord, BAR * 0.95, 1800), b0, 0.18)
+def sub(note, length):
+    t = T(length); f = midi(note)
+    return np.sin(2 * np.pi * f * t) * np.minimum(t / .03, 1) * np.clip((length - t) / .2, 0, 1)
 
-# 인트로 스네어 롤 (마디 1)
-for i in range(16):
-    t0 = BAR + i * step
-    add(snare(), t0, 0.15 + 0.35 * i / 16)
-add(riser(BAR), BAR, 0.35)
 
-# 드롭 크래시
-for t0 in (2 * BAR, 7 * BAR, 11 * BAR, 14 * BAR):
-    add(crash(), t0, 0.5)
-# 장면 전환 전 라이저
-for b in (6, 10, 13):
-    add(riser(BAR), b * BAR, 0.32)
-# 마지막: 코드 링아웃
-add(supersaw([60, 64, 67, 72, 76], 5.5, 2600), 15 * BAR, 0.55)
-add(crash(), 15 * BAR, 0.45)
+# ---------- 곡 ----------
+# Fmaj9 · Am7 · Dm9 · B♭maj7(#11)  — 따뜻하고 맑은 파스텔 진행
+CH = [[53, 57, 60, 64, 67], [57, 60, 64, 67, 71], [50, 57, 60, 64, 65], [46, 57, 62, 65, 69]]
+BASS = [41, 45, 38, 46]
+ARP = [[72, 76, 79, 81, 84, 81, 79, 76], [72, 76, 79, 83, 84, 83, 79, 76], [69, 72, 76, 77, 81, 77, 76, 72], [69, 74, 77, 81, 82, 81, 77, 74]]
+NB = int(DUR / BAR) + 1
+for b in range(NB):
+    t0, c = b * BAR, b % 4
+    end = b >= 14
+    add(wet, pad(CH[c], BAR + 1.6), t0 - .2, .55 if not end else .75)
+    add(dry, pad(CH[c], BAR + 1.6), t0 - .2, .18)
+    # 종소리 아르페지오 (8분) → 핑퐁 에코로 번짐
+    for i, n in enumerate(ARP[c]):
+        if b < 1 and i % 2: continue
+        if 6 <= b <= 7 and i % 2: continue
+        g = .16 if b < 14 else .12 * max(0, 1 - (b - 14) * .5)
+        add(echo, bell(n), t0 + i * BEAT / 2, g, (-.45, .45)[i % 2])
+    # 비트
+    beat_on = 2 <= b < 14 and not (6 <= b <= 7)
+    if beat_on or b == 8:
+        for k in range(4):
+            if beat_on: add(dry, kick(), t0 + k * BEAT, .55)
+            add(dry, shaker(), t0 + k * BEAT + BEAT / 2, .25, .3)
+            add(dry, shaker(), t0 + k * BEAT + BEAT * .75, .12, -.3)
+        if beat_on:
+            add(wet, snap(), t0 + BEAT, .35); add(wet, snap(), t0 + 3 * BEAT, .35)
+    if b >= 2 and b < 15:
+        add(dry, sub(BASS[c], BAR * .95), t0, .32 if beat_on else .18)
+# 엔딩 화음 (영상 약 33초 = 구가 차오르는 순간)
+add(wet, pad([53, 60, 64, 67, 72, 76], 7.5), 32.6, 1.0)
+for i, n in enumerate([84, 88, 91, 96]): add(echo, bell(n, 3.0), 33.0 + i * .18, .14, (-.5, .5)[i % 2])
 
-out[:, 0] *= duck
-out[:, 1] *= duck
-# 끝 페이드
-fade = int(1.2 * SR)
-out[-fade:] *= np.linspace(1, 0, fade)[:, None]
-out = out[int(OFF * SR):]
-out = np.tanh(out * 1.1)
-out /= np.max(np.abs(out)) * 1.05
-wavfile.write(sys.argv[1] if len(sys.argv) > 1 else "music.wav", SR, (out * 32767).astype(np.int16))
-print("ok")
+# ---------- 공간 ----------
+# 핑퐁 딜레이 (점8분, 피드백) + 긴 리버브
+d = int(BEAT * .75 * SR); e = echo.copy()
+for k in range(1, 7):
+    g = .55 ** k; sh = d * k
+    side = k % 2
+    e[sh:, side] += echo[:-sh, 0] * g * .7 + echo[:-sh, 1] * g * .3
+e = np.stack([filt(e[:, 0], 'lowpass', 6000), filt(e[:, 1], 'lowpass', 6000)], 1)
+ir_t = T(3.2); ir = rng.standard_normal((len(ir_t), 2)) * np.exp(-ir_t * 1.9)[:, None]
+ir = np.stack([filt(ir[:, 0], 'lowpass', 5000), filt(ir[:, 1], 'lowpass', 5000)], 1)
+src = wet + e * .6
+rv = np.stack([fftconvolve(src[:, 0], ir[:, 0])[:N], fftconvolve(src[:, 1], ir[:, 1])[:N]], 1)
+rv /= np.abs(rv).max() + 1e-9
+mix = dry + e + wet * .5 + rv * .55
+# 부드러운 펌핑(킥에 숨 쉬듯)
+tt = np.arange(N) / SR; ph = (tt % BEAT) / BEAT
+mix *= (1 - .18 * np.exp(-ph * 6) * ((tt > 2 * BAR) & (tt < 14 * BAR) & ~((tt > 6 * BAR) & (tt < 8 * BAR))))[:, None]
+fade = np.clip((DUR - tt) / 2.5, 0, 1) * np.minimum(tt / .3, 1)
+mix *= fade[:, None]
+mix = np.tanh(mix / (np.abs(mix).max() + 1e-9) * 1.2) * .9
+wavfile.write(sys.argv[1] if len(sys.argv) > 1 else 'music_base.wav', SR, (mix * 32767).astype(np.int16))
+print('ok', DUR)

@@ -51,7 +51,7 @@ const out = document.getElementById('c');
 const ctx = out.getContext('2d');
 
 // ───────────────────────── 텍스처 ─────────────────────────
-const TEX_NAMES = ['app_home', 'app_cloud', 'app_sheet0', 'app_sheet1', 'app_sheet2', 'app_toast', 'app_pl', 'app_pl_card', 'app_lib', 'app_cloud_empty', 'app_after',
+const TEX_NAMES = ['app_home', 'app_cloud', 'app_sheet0', 'app_sheet0b', 'app_sheet1', 'app_sheet2', 'app_toast', 'app_pl', 'app_pl_card', 'app_lib', 'app_cloud_empty', 'app_after',
   'car_logo', 'car_k0', 'car_k1', 'car_k2', 'car_k3', 'car_k4', 'car_k5', 'car_map', 'car_like0', 'car_like1', 'car_like2',
   'car_pin0', 'car_pin1', 'car_pin2', 'car_ring'];
 const TEX = {};
@@ -367,7 +367,7 @@ const rows = [];
 for (let i = 0; i < 1; i++) { // 고를 노래 한 줄만 튀어나옴
   rows.push(pop(PA, 18.9, 226.7 + 56.45 * i, 332, 56, { t0: 6.15 + (i ? .1 : 0), t1: i ? 7.35 : 7.7, lift: i ? .6 : 2.1, out: 0, ph: 0, rad: 10,
     rz: (i % 2 ? .05 : -.05) * (i ? 1 : 0), rx: i ? .1 : 0, scale: i ? 1.02 : 1.14,
-    press: i ? 0 : 6.62, hole: 0xFFFFFF, clean: true, noShadow: true, seq: [[0, 'app_sheet0'], [6.75, 'app_sheet1']], settle: i ? { t: 6.6, to: .35 } : null }));
+    press: i ? 0 : 6.62, hole: 0xFFFFFF, clean: true, noShadow: true, seq: [[0, 'app_sheet0b'], [6.75, 'app_sheet1']], settle: i ? { t: 6.6, to: .35 } : null }));
 }
 const EQ = (() => { // 고른 노래의 재생 표시(막대 3개)가 음악에 맞춰 움직임
   const P = rows[0], L = x => (x - 184.9) * .01, Y = y => -(y - 254.7) * .01;
@@ -871,7 +871,7 @@ function hud(t) {
       logoPaths.forEach((p, i) => {
         const kk = eio(lin(k, i * .07, i * .07 + .5));
         if (kk <= 0) return;
-        const u = (LOGO[i][0] - 138) / 818, c = ((t - 29) % 2.6) / 1.15 * 1.4 - .2, g = (u - c) / .12;
+        const u = (LOGO[i][0] - 138) / 818, c = ((t - 29) % 2.1) / .9 * 1.4 - .2, g = (u - c) / .12;
         const wav = t > 29 ? -30 * Math.exp(-g * g) * lin(t, 29, 29.5) : 0;
         ctx.save(); ctx.translate(0, wav + 2.5 * Math.sin(6.283 * (t / 5.3 + i * .37)));
         ctx.setLineDash([logoLen[i] * kk, logoLen[i] * 2]); ctx.stroke(p); ctx.restore();
@@ -903,7 +903,7 @@ function dim(a, b, label, k) { // 치수선
 // ───────────────────────── 프레임 ─────────────────────────
 // 시간 휨: 가족 고르기를 조금 늘리고, 그만큼 종이비행기 비행을 줄임 (전체 길이·이후 타이밍 그대로)
 const ss = (a, b, x) => { const k = clamp((x - a) / (b - a)); return k * k * (3 - 2 * k); };
-const warpT = (u) => u - WARP * ss(4.4, 6.1, u) + WARP * ss(10.0, 13.1, u) + .4 * ss(13.3, 16.6, u) - .6 * ss(19.55, 21.0, u) - .3 * ss(21.0, 22.1, u); // 03→04 지도 전환·남긴 자리를 천천히 (끝의 로고 정지 시간을 그만큼 줄임)
+const warpT = (u) => u - WARP * ss(4.4, 6.1, u) + WARP * ss(10.0, 13.1, u) + .4 * ss(13.3, 16.6, u) - .6 * ss(19.55, 21.0, u) - .55 * ss(21.0, 22.1, u) - .5 * ss(22.1, 23.2, u) + .65 * ss(24.4, 26.0, u); // 03→04 지도 전환·남긴 자리를 천천히 (끝의 로고 정지 시간을 그만큼 줄임)
 const WARP = .45;
 function renderFrame(f) {
   const t = warpT(f / FPS / SLOW);

@@ -189,3 +189,8 @@ body.editing #dock, body.editing #memo, body.editing #desk-grid, body.editing .p
 body.editing #stage { cursor: crosshair; }
 body.editing #custom-edit .spot { cursor: pointer; }
 body.snowing #snowfall { display: block; }
+
+/* 버스: 시동 걸린 것처럼 살짝 들썩여요 */
+.bus { animation: idle 1.6s ease-in-out infinite; }
+@keyframes idle { 50% { translate: 0 1.5px; } }
+@media (prefers-reduced-motion: reduce) { .bus, .cloud { animation: none; } }

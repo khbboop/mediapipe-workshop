@@ -355,6 +355,48 @@ function haloLayer(wins) {
     + `<ellipse cx="${x + w / 2}" cy="${y + h + 10}" rx="${w * 0.6}" ry="${Math.min(40, h * 0.35)}" fill="#ffb84a" opacity=".6"/>`).join('')}</g>`;
 }
 
+// ---------- 마을버스 (민트색 동글 버스) ----------
+// x, y: 버스 몸통 왼쪽 위. 앞쪽(왼쪽)을 보고 서 있어요
+function bus(x, y) {
+  const w = 300, h = 100;
+  let s = `<g class="bus">`;
+  // 지붕 위 표지판
+  s += `<rect x="${x + 120}" y="${y - 18}" width="80" height="20" rx="8" fill="#ffd84a" stroke="${INK}" stroke-width="${SW}"/>`;
+  s += `<circle cx="${x + 140}" cy="${y - 8}" r="5" fill="#ff8a3d"/><rect x="${x + 152}" y="${y - 11}" width="36" height="6" rx="3" fill="#ff8a3d"/>`;
+  s += `<rect class="snow" x="${x + 116}" y="${y - 24}" width="88" height="9" rx="4"/>`;
+  // 몸통
+  s += `<path d="M${x + 34},${y} H${x + w - 22} Q${x + w},${y} ${x + w},${y + 22} V${y + h - 8} Q${x + w},${y + h} ${x + w - 8},${y + h} H${x + 8} Q${x},${y + h} ${x},${y + h - 8} V${y + 40} Q${x},${y} ${x + 34},${y}Z" fill="#4fd2b5" stroke="${INK}" stroke-width="${SW}"/>`;
+  // 지붕 띠
+  s += `<path d="M${x + 34},${y} H${x + w - 22} Q${x + w},${y} ${x + w},${y + 14} H${x + 6} Q${x + 10},${y} ${x + 34},${y}Z" fill="#fff6d6" stroke="${INK}" stroke-width="${SW}"/>`;
+  s += `<path class="snow" d="M${x + 30},${y - 6} H${x + w - 20} Q${x + w + 4},${y - 6} ${x + w},${y + 6} H${x + 8} Q${x + 8},${y - 6} ${x + 30},${y - 6}Z"/>`;
+  // 앞 유리 · 문
+  s += `<path d="M${x + 8},${y + 24} Q${x + 12},${y + 20} ${x + 30},${y + 20} H${x + 44} V${y + 52} H${x + 6}Z" fill="var(--glass)" stroke="${INK}" stroke-width="${SW}"/>`;
+  s += `<rect x="${x + 50}" y="${y + 20}" width="38" height="72" rx="4" fill="var(--glass)" stroke="${INK}" stroke-width="${SW}"/>`;
+  s += line(x + 69, y + 20, x + 69, y + 92, INK, SW);
+  // 동그란 창문
+  for (let i = 0; i < 4; i++) {
+    const cx = x + 114 + i * 46;
+    s += `<rect x="${cx - 18}" y="${y + 22}" width="36" height="32" rx="12" fill="var(--glass)" stroke="${INK}" stroke-width="${SW}"/>`;
+    s += `<path d="M${cx - 10},${y + 48} L${cx + 2},${y + 28}" stroke="#fff" stroke-width="${SW}" opacity=".7"/>`;
+  }
+  // 흰 띠 · 주황 물방울 무늬
+  s += `<rect x="${x + 92}" y="${y + 62}" width="${w - 96}" height="12" fill="#fff6d6" stroke="${INK}" stroke-width="${SW}"/>`;
+  s += [0, 1, 2, 3, 4].map(i => `<circle cx="${x + 120 + i * 38}" cy="${y + 84}" r="4" fill="#ff8a3d"/>`).join('');
+  // 앞 등 · 범퍼
+  s += `<circle cx="${x + 12}" cy="${y + 70}" r="7" fill="#ffe27a" stroke="${INK}" stroke-width="${SW}"/>`;
+  s += `<rect x="${x - 4}" y="${y + 86}" width="40" height="10" rx="5" fill="#dfe3ea" stroke="${INK}" stroke-width="${SW}"/>`;
+  s += `<rect x="${w + x - 28}" y="${y + 86}" width="34" height="10" rx="5" fill="#dfe3ea" stroke="${INK}" stroke-width="${SW}"/>`;
+  // 바퀴
+  for (const wx of [x + 70, x + w - 62]) {
+    s += `<path d="M${wx - 30},${y + h} A30,30 0 0 1 ${wx + 30},${y + h}" fill="#2a8f7a" stroke="${INK}" stroke-width="${SW}"/>`;
+    s += `<g class="wheel" style="transform-origin:${wx}px ${y + h + 4}px"><circle cx="${wx}" cy="${y + h + 4}" r="20" fill="#2b2b2b" stroke="${INK}" stroke-width="${SW}"/>`;
+    s += `<circle cx="${wx}" cy="${y + h + 4}" r="8" fill="#e6e8ee" stroke="${INK}" stroke-width="${SW}"/></g>`;
+  }
+  // 그림자
+  s += `<ellipse cx="${x + w / 2}" cy="${y + h + 26}" rx="${w / 2 + 10}" ry="5" fill="#000" opacity=".12"/>`;
+  return s + `</g>`;
+}
+
 // 집 크기: 바닥(960, 884)을 기준으로 줄여요
 const HOUSE_SCALE = 0.72;
 const HOUSE_T = `translate(960 878) scale(${HOUSE_SCALE}) translate(-960 -884)`;
@@ -448,6 +490,7 @@ export function buildScene() {
       <!-- 집 아래 바닥 -->
       <polygon points="${pts([[380, 862], [1580, 862], [1610, 884], [350, 884]])}" fill="#e7e2e6" stroke="${INK}" stroke-width="${SW}"/>
     </g>
+    ${bus(1330, 790)}
   </g>
 
   <!-- 내 그림 배경 (꾸미기에서 고르면 보여요) -->

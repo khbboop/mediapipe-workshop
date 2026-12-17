@@ -4,7 +4,7 @@
 @font-face{font-family:P;src:url(../assets/P400.woff2);font-weight:400}
 @font-face{font-family:P;src:url(../assets/P500.woff2);font-weight:500}
 @font-face{font-family:P;src:url(../assets/P600.woff2);font-weight:600}
-html,body{margin:0;background:#F4F5F8}
+html,body{margin:0;background:#EAEFF6}
 #c{width:1920px;height:1080px;display:block}
 </style>
 <script type="importmap">{"imports":{"three":"../node_modules/three/build/three.module.js","three/addons/":"../node_modules/three/examples/jsm/"}}</script>
@@ -22,10 +22,10 @@ import { LOGO } from './logo.js';
 import { ORB_FS, orbTumble } from './orb.js';
 
 // ───────────────────────── 기본값 ─────────────────────────
-// SLOW: 장면 시간을 1.25배로 늘려 재생 (영상 40초). 장면 타이밍은 그대로 32초 기준으로 적는다
-const W = 1920, H = 1080, FPS = 30, DUR = 32, SLOW = 1.25;
+// SLOW: 장면 시간을 1.09375배로 늘려 재생 (영상 35초). 장면 타이밍은 그대로 32초 기준으로 적는다
+const W = 1920, H = 1080, FPS = 30, DUR = 32, SLOW = 1.09375;
 const BEAT = 60 / 128, BAR = BEAT * 4;
-const INK = '#2B2433', PAPER = '#F4F5F8';
+const INK = '#2B2433', PAPER = '#EAEFF6';
 const FAM = { pink: '#FF377A', blue: '#3F6BFF', yellow: '#FFE54A', purple: '#9B4AEF' };
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 const lin = (t, a, b) => clamp((t - a) / (b - a));
@@ -228,6 +228,7 @@ function pop(dev, x, y, w, h, o = {}) {
   sl.computeLineDistances(); sock.add(sl); sl.position.z = .002;
   const base0 = dev.px(x + w / 2, y + h / 2); sock.position.set(base0.x, base0.y, base0.z + .007); sock.renderOrder = 1;
   if (o.socket !== false) dev.g.add(sock);
+  if (o.clean) { const s0 = dev.s || .01; sock.scale.set(1 + 10 * s0 / (w * s0), 1 + 10 * s0 / (h * s0), 1); } // 자국 없이: 화면 속 원래 테두리까지 덮음
   const sh = new THREE.Mesh(new THREE.PlaneGeometry(ww + 2, hh + 2), shMat(ww + 2, hh + 2));
   sh.material.uniforms.rad.value = o.pin ? ww / 2 : rad; sh.renderOrder = 1;
   dev.g.add(sh); dev.g.add(m);
@@ -284,7 +285,7 @@ function updDevice(dev, t) {
     P.side.opacity = kk; P.lf.material.opacity = .22 * kk; P.lf.visible = !o.noLine; P.lb.material.opacity = 0; P.lb.visible = false;
     P.face.uniforms.glint.value = mix(-.4, 1.5, lin(t, o.t0 + .05, o.t0 + .75));
     P.sock.material.opacity = (o.hole != null ? clamp(k * 8) : .55 * clamp(k * 2)) * (o.alpha ?? 1); P.sl.material.opacity = (o.hole != null ? .16 : .3) * clamp(k * 2);
-    P.sock.visible = k > .002;
+    P.sock.visible = k > .002; P.sl.visible = !o.clean;
     P.face.uniforms.spin.value = o.spin ? (t - o.t0) * o.spin * (o.circle ? 1 : 0) : 0;
     P.face.uniforms.op.value = clamp(k * 3) * (o.alpha ?? 1);
     P.m.visible = k > .002 && !o.ghost;
@@ -352,8 +353,8 @@ blob(34, -1, 30, 10, .08);
 
 // ───────────────────────── 팝아웃 정의 ─────────────────────────
 // 폰 A : 건넨다
-pop(PA, 133, 647, 217, 50, { hole: 0xFBFAF9, t0: 4.7, t1: 5.5, outDur: .3, lift: .9, rad: 25, out: 0, ph: 0, scale: 1, seq: [[0, 'app_cloud']] });                       // 가족 색 버튼 도크
-const pBlue = pop(PA, 188, 652, 40, 40, { t0: 4.7, t1: 5.5, outDur: .3, lift: .9 + .015 / 1.45, rad: 20, scale: 1, ph: 0, press: 5.38, pressK: 0, out: 0, socket: false, noShadow: true, seq: [[0, 'app_cloud']] }); // 도크와 한 몸: 눌리는 모션만
+pop(PA, 133, 647, 217, 50, { hole: 0xFBFAF9, clean: true, noShadow: true, t0: 4.7, t1: 5.5, outDur: .3, lift: .9, rad: 25, out: 0, ph: 0, scale: 1, seq: [[0, 'app_cloud']] });                       // 가족 색 버튼 도크
+const pBlue = pop(PA, 188, 652, 40, 40, { t0: 4.7, t1: 5.5, outDur: .3, lift: .9 + .015 / 1.45, rad: 20, scale: 1, ph: 0, press: 5.38, pressK: 0, out: 0, socket: false, noShadow: true, clean: true, seq: [[0, 'app_cloud']] }); // 도크와 한 몸: 눌리는 모션만
 pop(PA, 0, 149, 370, 653, { t0: 5.8, t1: 6.35, lift: .9, rad: 22, socket: false, edge: .6, seq: [[0, 'app_sheet0']] }); // 폰 화면 그 자리에서 떠오름
 const rows = [];
 for (let i = 0; i < 6; i++) { // 마지막 줄(한마디 예시와 겹침)은 화면 속에 둠
@@ -616,11 +617,11 @@ function update(t) {
     orb.position.lerpVectors(a, b, kfly); orb.position.y += Math.sin(t * 2.4) * .15 * (1 - kfly);
     orb.scale.setScalar(Math.max(.001, kin * mix(1.45, 1.1, kfly) * (1 + .06 * Math.sin(t * 8.53))));
     orbMat.uniforms.uOp.value = 1 - eio(lin(t, 3.75, 4.25)); orb.visible = true;
-  } else if (t > 26.25) { // 엔딩: 모여든 타일들 속에서 구가 서서히 차오름
-    const kin = eio(lin(t, 26.3, 26.95));
+  } else if (t > 26.2) { // 엔딩: 모여든 타일들 속에서 구가 서서히 차오름
+    const kin = Math.pow(eio(lin(t, 26.25, 27.35)), 1.4);   // 점들이 스며드는 만큼 천천히 차오름
     orb.position.copy(ORB_END); orb.position.y += Math.sin(t * 1.6) * .06;
-    const beat = Math.exp(-((t % BEAT) / BEAT) * 5) * .04 * lin(t, 26.5, 27);
-    orb.scale.setScalar(1.1 + .15 * kin + .25 * eo(lin(t, 26.6, 27.8)) + beat);
+    const beat = Math.exp(-((t % BEAT) / BEAT) * 5) * .04 * lin(t, 27.1, 27.6);
+    orb.scale.setScalar(endOrbS(t) + beat);
     orbMat.uniforms.uOp.value = kin; orb.visible = true;
   } else orb.visible = false;
   orb.quaternion.copy(cam.quaternion); // 항상 카메라를 향함 (구는 셰이더 안에서 3D로 굴러감)
@@ -660,7 +661,7 @@ function update(t) {
   } else pin.visible = false;
 
   // 점: 폰 B에서 터져나오고 → 엔딩 오브로 모임
-  const dShow = lin(t, 24.15, 24.4) * (t < 27.1 ? 1 : 0);
+  const dShow = lin(t, 24.15, 24.4) * (t < 27.6 ? 1 : 0);
   dots.visible = dShow > 0;
   if (dots.visible) {
     D.forEach((d, i) => {
@@ -668,17 +669,18 @@ function update(t) {
       const kb = eo(lin(t, 24.6, 25.25 + d.del * .4)); // 카메라가 화면을 통과하는 순간부터 깊이로 펼쳐짐
       const kc = eio(lin(t, 25.5 + d.cd * .4, 26.3 + d.cd * .3));
       const p = V(d.st.x + ((d.st.x - 66) * 1.6 + d.dir.x * 2.2) * kb, d.st.y + ((d.st.y - 5) * 1.6 + (d.dir.y - .1) * 1.8) * kb + Math.sin(t * 2 + d.ph) * .12 * kb, d.st.z - (3.5 + d.dist * 1.5) * kb);
-      const gR = 1.2 - .5 * eio(lin(t, 26.35, 27.0));  // 구 껍질로 모였다가 안쪽으로 스며듦
+      const gR = mix(1.25, endOrbS(t) * .42, eio(lin(t, 26.3, 27.4)));  // 구 껍질로 모였다가 안쪽으로 스며듦
       const sw = (1 - kc) * 2.2 + t * .9, cs = Math.cos(sw), sn = Math.sin(sw);   // 모이는 동안 구 둘레를 감돎
       tmpV.set(d.dir.x * cs - d.dir.z * sn, d.dir.y, d.dir.x * sn + d.dir.z * cs).multiplyScalar(gR).add(ORB_END);
       p.lerp(tmpV, kc);
-      const s = d.sz * (1 + kb * 1.4) * (1 - kc * .35) * clamp((cam.position.z - p.z - .1) / .5) * dShow * (1 - eio(lin(t, 26.45, 27.05)));
+      const s = d.sz * (1 + kb * 1.4) * (1 - kc * .35) * clamp((cam.position.z - p.z - .1) / .5) * dShow * (1 - eio(lin(t, 26.6, 27.55)));
       tmpM.compose(p, tmpQ, tmpS.set(s, s, s)); dots.setMatrixAt(i, tmpM);
     });
     dots.instanceMatrix.needsUpdate = true;
   }
 }
 
+const endOrbS = (t) => mix(.55, 1.25, eio(lin(t, 26.2, 27.4))) + .25 * eo(lin(t, 27.0, 28.2));  // 엔딩 구 크기 (점 껍질도 같이 수축)
 // ───────────────────────── 2D 오버레이 (도면 HUD) ─────────────────────────
 const proj = (v) => { const p = v.clone().project(cam); return [(p.x + 1) / 2 * W, (1 - p.y) / 2 * H, p.z]; };
 const devW = (dev, x, y, z = 0) => dev.px(x, y, z).applyMatrix4(dev.g.matrixWorld);
@@ -788,7 +790,7 @@ function hud(t) {
   }
   // 팝아웃 연결선 (분해도)
   for (const dev of [PA, CAR, PB]) for (const P of dev.pops) {
-    if (!P.m.visible || P.lift < .15) continue;
+    if (!P.m.visible || P.lift < .15 || P.o.clean) continue;
     const a = popCorners(P).map(proj), b = baseCorners(P).map(proj), al = clamp(P.lift / 1.2) * .28 * clamp(P.k * 2);
     for (let i = 0; i < 4; i++) line([[a[i][0], a[i][1]], [b[i][0], b[i][1]]], { a: al, w: 1, dash: [4, 4] });
   }
@@ -811,13 +813,13 @@ function hud(t) {
     const x0 = side === 'top' ? r[0] : r[0];
     line(partial([[p[0], p[1]], q, vert ? (q[0] - r[0] < r2[0] - q[0] ? r2 : [r[0], r[1]]) : r, r2].filter((v, i, arr) => i === 0 || v[0] !== arr[i - 1][0] || v[1] !== arr[i - 1][1]), eio(k)), { a: a * .9, w: 1.5 });
     const tk = lin(t, t0 + .25, t0 + .65), al = left ? 'right' : 'left', tx = left ? r[0] - 4 : x0 + 4;
-    ctx.save(); ctx.beginPath(); ctx.rect(left ? r[0] - tw * eo(tk) - 40 : x0 - 40, r[1] - 90, tw * eo(tk) + 84, 140); ctx.clip();
+    const fa = eo(tk), dy = (1 - fa) * 14; ctx.save(); ctx.translate(0, dy);   // 통째로 부드럽게 떠오름
     { const px = left ? r[0] - tw - 14 : x0 - 10, pw = tw + 24, py = r[1] - 62, ph = sub ? 100 : 70;   // 배경선 가림 판
-      ctx.save(); ctx.globalAlpha = a * .92; ctx.fillStyle = PAPER; ctx.shadowColor = PAPER; ctx.shadowBlur = 18;
+      ctx.save(); ctx.globalAlpha = a * .92 * fa; ctx.fillStyle = PAPER; ctx.shadowColor = PAPER; ctx.shadowBlur = 18;
       ctx.beginPath(); ctx.roundRect(px, py, pw, r[1] - 3 - py, 10); ctx.roundRect(px, r[1] + 3, pw, py + ph - r[1] - 3, 10); ctx.fill(); ctx.restore(); }
-    txt(`FIG. ${n}`, tx, r[1] - 40, { w: 600, size: 15, a: a * .55, align: al });
-    txt(ti, tx, r[1] - 10, { w: 600, size: 28, a, align: al });
-    if (sub) txt(sub, tx, r[1] + 26, { w: 400, size: 18, a: a * .7, align: al });
+    txt(`FIG. ${n}`, tx, r[1] - 40, { w: 600, size: 15, a: a * .55 * fa, align: al });
+    txt(ti, tx, r[1] - 10, { w: 600, size: 28, a: a * fa, align: al });
+    if (sub) txt(sub, tx, r[1] + 26 + dy * .6, { w: 400, size: 18, a: a * .7 * eo(lin(t, t0 + .38, t0 + .8)), align: al });
     ctx.restore();
   }
   // 탭 커서 (스케치 링 + 파문)

@@ -3,7 +3,7 @@
 import numpy as np, scipy.io.wavfile as w
 from scipy.signal import butter, lfilter
 sr, d = w.read('music_base.wav'); x = d.astype(np.float64) / 32768
-S = 1.25  # 장면 시간 → 영상 시간
+S = 1.09375  # 장면 시간 → 영상 시간
 rng = np.random.default_rng(9); fx = np.zeros_like(x); duck = np.ones(len(x)); T = np.arange(len(x)) / sr
 def put(sig, t0, g=1, pan=0):
     j = int(t0 * sr); L = min(len(sig), len(x) - j)

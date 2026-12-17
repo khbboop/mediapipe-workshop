@@ -22,8 +22,8 @@ import { LOGO } from './logo.js';
 import { ORB_FS, orbTumble } from './orb.js';
 
 // ───────────────────────── 기본값 ─────────────────────────
-// SLOW: 장면 시간을 1.09375배로 늘려 재생 (영상 35초). 장면 타이밍은 그대로 32초 기준으로 적는다
-const W = 1920, H = 1080, FPS = 30, DUR = 32, SLOW = 1.09375;
+// SLOW: 장면 시간을 1.25배로 늘려 재생 (영상 40초). 장면 타이밍은 그대로 32초 기준으로 적는다
+const W = 1920, H = 1080, FPS = 30, DUR = 32, SLOW = 1.25;
 const BEAT = 60 / 128, BAR = BEAT * 4;
 const INK = '#2B2433', PAPER = '#EAEFF6';
 const FAM = { pink: '#FF377A', blue: '#3F6BFF', yellow: '#FFE54A', purple: '#9B4AEF' };
@@ -499,7 +499,8 @@ const D = [];
     const a = r() * 6.283, rr = Math.sqrt(r()) * cr;
     const st = PB.px(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr, .1).add(PB.g.position);
     const dir = V(r() - .5, r() - .35, r() * .9 + .2).normalize();
-    D.push({ st, dir, dist: 2.5 + r() * 5.5, sz: .045 + r() * .045, ph: r() * 6.28, c, del: r() * .35, cd: r() * .5 });
+    const fy = 1 - 2 * (i + .5) / NDOT, fr = Math.sqrt(1 - fy * fy), fa = i * 2.39996;  // 구 위에 고르게 (피보나치)
+    D.push({ sd: V(fr * Math.cos(fa), fy, fr * Math.sin(fa)), st, dir, dist: 2.5 + r() * 5.5, sz: .045 + r() * .045, ph: r() * 6.28, c, del: r() * .35, cd: r() * .5 });
     dots.setColorAt(i, new THREE.Color(dotCols[c]));
   }
 }
@@ -618,7 +619,7 @@ function update(t) {
     orb.scale.setScalar(Math.max(.001, kin * mix(1.45, 1.1, kfly) * (1 + .06 * Math.sin(t * 8.53))));
     orbMat.uniforms.uOp.value = 1 - eio(lin(t, 3.75, 4.25)); orb.visible = true;
   } else if (t > 26.2) { // 엔딩: 모여든 타일들 속에서 구가 서서히 차오름
-    const kin = Math.pow(eio(lin(t, 26.25, 27.35)), 1.4);   // 점들이 스며드는 만큼 천천히 차오름
+    const kin = eio(lin(t, 26.5, 27.35));   // 점 공 위로 같은 크기의 구가 서서히 겹쳐 차오름   // 점들이 스며드는 만큼 천천히 차오름
     orb.position.copy(ORB_END); orb.position.y += Math.sin(t * 1.6) * .06;
     const beat = Math.exp(-((t % BEAT) / BEAT) * 5) * .04 * lin(t, 27.1, 27.6);
     orb.scale.setScalar(endOrbS(t) + beat);
@@ -661,26 +662,26 @@ function update(t) {
   } else pin.visible = false;
 
   // 점: 폰 B에서 터져나오고 → 엔딩 오브로 모임
-  const dShow = lin(t, 24.15, 24.4) * (t < 27.6 ? 1 : 0);
+  const dShow = lin(t, 24.15, 24.4) * (t < 27.4 ? 1 : 0);
   dots.visible = dShow > 0;
   if (dots.visible) {
     D.forEach((d, i) => {
       // 화면 속 점 → 카메라가 들어가면 폰 속 공간으로 깊게 펼쳐짐
       const kb = eo(lin(t, 24.6, 25.25 + d.del * .4)); // 카메라가 화면을 통과하는 순간부터 깊이로 펼쳐짐
-      const kc = eio(lin(t, 25.5 + d.cd * .4, 26.3 + d.cd * .3));
+      const kc = eio(lin(t, 25.3 + d.cd * .3, 26.5 + d.cd * .3));
       const p = V(d.st.x + ((d.st.x - 66) * 1.6 + d.dir.x * 2.2) * kb, d.st.y + ((d.st.y - 5) * 1.6 + (d.dir.y - .1) * 1.8) * kb + Math.sin(t * 2 + d.ph) * .12 * kb, d.st.z - (3.5 + d.dist * 1.5) * kb);
-      const gR = mix(1.25, endOrbS(t) * .42, eio(lin(t, 26.3, 27.4)));  // 구 껍질로 모였다가 안쪽으로 스며듦
-      const sw = (1 - kc) * 2.2 + t * .9, cs = Math.cos(sw), sn = Math.sin(sw);   // 모이는 동안 구 둘레를 감돎
-      tmpV.set(d.dir.x * cs - d.dir.z * sn, d.dir.y, d.dir.x * sn + d.dir.z * cs).multiplyScalar(gR).add(ORB_END);
+      const gR = endOrbS(t) * mix(1.12, .8, eio(lin(t, 26.65, 27.35)));  // 구 크기의 점 공으로 모였다가 구 속으로 스며듦
+      const sw = (1 - kc) * 1.8 + t * .5, cs = Math.cos(sw), sn = Math.sin(sw);   // 모이는 동안 구 둘레를 천천히 감돎
+      tmpV.set(d.sd.x * cs - d.sd.z * sn, d.sd.y, d.sd.x * sn + d.sd.z * cs).multiplyScalar(gR).add(ORB_END);
       p.lerp(tmpV, kc);
-      const s = d.sz * (1 + kb * 1.4) * (1 - kc * .35) * clamp((cam.position.z - p.z - .1) / .5) * dShow * (1 - eio(lin(t, 26.6, 27.55)));
+      const s = d.sz * (1 + kb * 1.4) * (1 - kc * .2) * clamp((cam.position.z - p.z - .1) / .5) * dShow * (1 - eio(lin(t, 26.7, 27.35)));
       tmpM.compose(p, tmpQ, tmpS.set(s, s, s)); dots.setMatrixAt(i, tmpM);
     });
     dots.instanceMatrix.needsUpdate = true;
   }
 }
 
-const endOrbS = (t) => mix(.55, 1.25, eio(lin(t, 26.2, 27.4))) + .25 * eo(lin(t, 27.0, 28.2));  // 엔딩 구 크기 (점 껍질도 같이 수축)
+const endOrbS = (t) => 1.15 + .3 * eio(lin(t, 27.0, 28.4));  // 엔딩 구 크기 (점 껍질도 같이 수축)
 // ───────────────────────── 2D 오버레이 (도면 HUD) ─────────────────────────
 const proj = (v) => { const p = v.clone().project(cam); return [(p.x + 1) / 2 * W, (1 - p.y) / 2 * H, p.z]; };
 const devW = (dev, x, y, z = 0) => dev.px(x, y, z).applyMatrix4(dev.g.matrixWorld);

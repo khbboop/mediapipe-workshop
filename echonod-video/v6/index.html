@@ -157,7 +157,7 @@ function blob(x, z, sx, sz, op = .16) {
 // ───────────────────────── UI 평면 셰이더 ─────────────────────────
 const UI_VS = 'uniform vec2 size;varying vec2 vUv;void main(){vUv=position.xy/size+.5;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}';
 const UI_FS = `
-uniform sampler2D map,map2; uniform vec4 r1,r2; uniform vec2 size; uniform float rad,op,mixv,wipe,edge,spin,glint;
+uniform sampler2D map,map2; uniform vec4 r1,r2; uniform vec2 size; uniform float rad,op,mixv,wipe,edge,spin,glint,cool;
 varying vec2 vUv;
 void main(){
   vec2 p=(vUv-.5)*size; vec2 q=abs(p)-size*.5+rad; float d=length(max(q,0.))+min(max(q.x,q.y),0.)-rad;
@@ -172,11 +172,18 @@ void main(){
   float band=exp(-pow((vUv.x*.6+vUv.y*.4-glint)*6.,2.)); c.rgb+=band*.12;
   gl_FragColor=vec4(c.rgb,a*op);
   #include <colorspace_fragment>
+  vec3 g=gl_FragColor.rgb; float wk=smoothstep(.9,.97,min(g.r,min(g.g,g.b)))*cool;   // 폰 화면 흰 바탕 → 밝은 쿨톤
+  gl_FragColor.rgb=mix(g,g*vec3(.968,.984,1.)+vec3(0.,0.,.008),wk);
 }`;
+function coolHex(h) { // 셰이더의 쿨톤 변환과 같은 값 (흰 바탕 구멍 색 맞춤)
+  const r = (h >> 16) & 255, g = (h >> 8) & 255, b = h & 255, m = Math.min(r, g, b) / 255, x = clamp((m - .9) / .07), wk = x * x * (3 - 2 * x);
+  const f = (v, k, a) => Math.round(clamp(mix(v / 255, v / 255 * k + a, wk)) * 255);
+  return (f(r, .968, 0) << 16) | (f(g, .984, 0) << 8) | f(b, 1, .008);
+}
 function uiMat(w, h, rad) {
   return new THREE.ShaderMaterial({ transparent: true, extensions: {}, vertexShader: UI_VS, fragmentShader: UI_FS,
     uniforms: { map: { value: null }, map2: { value: null }, r1: { value: new THREE.Vector4(0, 0, 1, 1) }, r2: { value: new THREE.Vector4(0, 0, 1, 1) },
-      size: { value: new THREE.Vector2(w, h) }, rad: { value: rad }, op: { value: 1 }, mixv: { value: 0 }, wipe: { value: 0 }, edge: { value: 0 }, spin: { value: 0 }, glint: { value: -2 } } });
+      size: { value: new THREE.Vector2(w, h) }, rad: { value: rad }, op: { value: 1 }, mixv: { value: 0 }, wipe: { value: 0 }, edge: { value: 0 }, spin: { value: 0 }, glint: { value: -2 }, cool: { value: 0 } } });
 }
 const SH_FS = `uniform vec2 size,hs; uniform float rad,op,blur; varying vec2 vUv;
 void main(){ vec2 p=(vUv-.5)*size; vec2 q=abs(p)-hs+rad; float d=length(max(q,0.))+min(max(q.x,q.y),0.)-rad;
@@ -199,7 +206,7 @@ function makeDevice(o) {
   const s = o.s, sw = o.SW * s, sh = o.SH * s;
   const dev = { g, s, SW: o.SW, SH: o.SH, seq: o.seq, pops: [], scr: null, op: 0, onAt: o.onAt, z0: o.z0 || 0 };
   const scr = new THREE.Mesh(new THREE.PlaneGeometry(sw, sh), uiMat(sw, sh, o.rad));
-  scr.position.z = dev.z0 + .004; g.add(scr); dev.scr = scr;
+  scr.position.z = dev.z0 + .004; g.add(scr); dev.scr = scr; dev.cool = o.cool ? 1 : 0; scr.material.uniforms.cool.value = dev.cool;
   dev.px = (x, y, z = 0) => V((x - o.SW / 2) * s, (o.SH / 2 - y) * s, dev.z0 + z);
   dev.uv = (x, y, w, h) => new THREE.Vector4(x / o.SW, 1 - (y + h) / o.SH, w / o.SW, h / o.SH);
   return dev;
@@ -216,14 +223,14 @@ function pop(dev, x, y, w, h, o = {}) {
   geo.translate(0, 0, -th);
   // 튀어나온 순간의 화면으로 고정: 뒤 화면이 바뀌어도 조각은 그대로
   if (!o.seq && !o.wipe && dev.seq) { let i = 0; while (i + 1 < dev.seq.length && o.t0 + .2 >= dev.seq[i + 1][0]) i++; o.seq = [[0, dev.seq[i][1]]]; }
-  const face = uiMat(ww, hh, o.pin ? 0 : rad); face.uniforms.edge.value = 0;
+  const face = uiMat(ww, hh, o.pin ? 0 : rad); face.uniforms.edge.value = 0; face.uniforms.cool.value = dev.cool || 0;
   const side = new THREE.MeshBasicMaterial({ color: 0xE9EAF0, transparent: true });
   const m = new THREE.Mesh(geo, [face, side]); m.renderOrder = 2;
   const lf = new Line2(new LineGeometry().setPositions(outl(.004).flatMap(p => [p.x, p.y, p.z])), lmat({ w: 1.1, fog: false }));
   const lb = new Line2(new LineGeometry().setPositions(outl(-th).flatMap(p => [p.x, p.y, p.z])), lmat({ w: 1.1, fog: false }));
   m.add(lf, lb);
   // 빠져나간 자리(소켓): 옅은 회색 + 점선
-  const sock = new THREE.Mesh(new THREE.ShapeGeometry(shp, 14), new THREE.MeshBasicMaterial({ color: o.hole ?? 0xE4E5EC, transparent: true, opacity: 0, depthWrite: false }));
+  const sock = new THREE.Mesh(new THREE.ShapeGeometry(shp, 14), new THREE.MeshBasicMaterial({ color: o.hole != null && dev.cool ? coolHex(o.hole) : (o.hole ?? 0xE4E5EC), transparent: true, opacity: 0, depthWrite: false }));
   const sl = new Line2(new LineGeometry().setPositions(outl(0).flatMap(p => [p.x, p.y, p.z])), lmat({ w: 1.3, dash: .07, gap: .05, fog: false }));
   sl.computeLineDistances(); sock.add(sl); sl.position.z = .002;
   const base0 = dev.px(x + w / 2, y + h / 2); sock.position.set(base0.x, base0.y, base0.z + .007); sock.renderOrder = 1;
@@ -312,10 +319,10 @@ function phoneBody(dev, t0) {
 }
 
 // ───────────────────────── 기기 배치 ─────────────────────────
-const PA = makeDevice({ pos: V(0, 5, 0), SW: 370, SH: 802, s: .01, rad: .45, z0: 0,
-  seq: [[0, 'app_home'], [SEQ_T0 + .05, 'SEQ'], [6.3, 'app_sheet0'], [6.7, 'app_sheet1'], [8.45, 'app_sheet2'], [9.35, 'app_after'], [10.3, 'app_toast', .9]] });
+const PA = makeDevice({ cool: true, pos: V(0, 5, 0), SW: 370, SH: 802, s: .01, rad: .45, z0: 0,
+  seq: [[0, 'app_home'], [SEQ_T0 + .05, 'SEQ'], [6.3, 'app_sheet0'], [6.7, 'app_sheet1'], [8.45, 'app_sheet2'], [9.75, 'app_after', .55], [10.55, 'app_toast', .75]] });
 phoneBody(PA, 1.0);
-const PB = makeDevice({ pos: V(66, 5, 0), SW: 370, SH: 802, s: .01, rad: .45, z0: 0,
+const PB = makeDevice({ cool: true, pos: V(66, 5, 0), SW: 370, SH: 802, s: .01, rad: .45, z0: 0,
   seq: [[0, 'app_lib'], [22.05, 'app_pl'], [23.3, 'app_cloud'], [24.4, 'app_cloud_empty', .25]] });  // 카메라가 다가가면 화면 속 점이 입체 점으로 바뀜
 phoneBody(PB, 19.0);
 const CAR = makeDevice({ pos: V(34, 3.9, -2), SW: 1600, SH: 400, s: .01, rad: .22, z0: 0,
@@ -357,15 +364,15 @@ pop(PA, 133, 647, 217, 50, { hole: 0xFBFAF9, clean: true, noShadow: true, t0: 4.
 const pBlue = pop(PA, 188, 652, 40, 40, { t0: 4.7, t1: 5.5, outDur: .3, lift: .9 + .015 / 1.45, rad: 20, scale: 1, ph: 0, press: 5.38, pressK: 0, out: 0, socket: false, noShadow: true, clean: true, seq: [[0, 'app_cloud']] }); // 도크와 한 몸: 눌리는 모션만
 pop(PA, 0, 149, 370, 653, { t0: 5.8, t1: 6.35, lift: .9, rad: 22, socket: false, edge: .6, seq: [[0, 'app_sheet0']] }); // 폰 화면 그 자리에서 떠오름
 const rows = [];
-for (let i = 0; i < 6; i++) { // 마지막 줄(한마디 예시와 겹침)은 화면 속에 둠
+for (let i = 0; i < 1; i++) { // 고를 노래 한 줄만 튀어나옴
   rows.push(pop(PA, 18.9, 226.7 + 56.45 * i, 332, 56, { t0: 6.15 + (i ? .1 : 0), t1: i ? 7.35 : 7.7, lift: i ? .6 : 2.1, out: 0, ph: 0, rad: 10,
     rz: (i % 2 ? .05 : -.05) * (i ? 1 : 0), rx: i ? .1 : 0, scale: i ? 1.02 : 1.14,
-    press: i ? 0 : 6.62, hole: 0xFFFFFF, seq: [[0, 'app_sheet0'], [6.75, 'app_sheet1']], settle: i ? { t: 6.6, to: .35 } : null }));
+    press: i ? 0 : 6.62, hole: 0xFFFFFF, clean: true, noShadow: true, seq: [[0, 'app_sheet0'], [6.75, 'app_sheet1']], settle: i ? { t: 6.6, to: .35 } : null }));
 }
-const chips = [[19, 108], [135, 119], [261, 108]].map(([x, w], i) => pop(PA, x, 615.5, w, 32, { hole: 0xFFFFFF, t0: 7.45 + .08 * i, t1: 8.45, lift: 1.1, out: 0, ph: 0, rad: 16, scale: 1.12, seq: [[0, 'app_sheet1']] }));
-const pMsg = pop(PA, 19, 657, 332, 43, { hole: 0xFFFFFF, t0: 7.6, t1: 8.9, lift: 1.5, rad: 12, scale: 1.18, wipe: { a: 'app_sheet2', b: 'app_sheet1', from: .03, to: .03, t0: 0, t1: 1 } });
+const chips = [[19, 108], [135, 119], [261, 108]].map(([x, w], i) => pop(PA, x, 615.5, w, 32, { hole: 0xFFFFFF, clean: true, noShadow: true, t0: 7.45 + .08 * i, t1: 8.45, lift: 1.1, out: 0, ph: 0, rad: 16, scale: 1.12, seq: [[0, 'app_sheet1']] }));
+const pMsg = pop(PA, 19, 657, 332, 43, { hole: 0xFFFFFF, clean: true, noShadow: true, outDur: .5, t0: 7.6, t1: 8.95, lift: 1.5, rad: 12, scale: 1.18, wipe: { a: 'app_sheet2', b: 'app_sheet1', from: .03, to: .03, t0: 0, t1: 1 } });
 pMsg.o.wipe = { a: 'app_sheet2', b: 'app_sheet1', from: .06, to: .62, t0: 7.85, t1: 8.5 }; // 글자가 타이핑되듯 드러남 (왼쪽=sheet2)
-const pSend = pop(PA, 19, 711.5, 332, 49, { hole: 0xFFFFFF, outDur: .3, t0: 8.55, t1: 9.05, lift: 1.7, rad: 14, scale: 1.12, press: 8.95, seq: [[0, 'app_sheet2']] });
+const pSend = pop(PA, 19, 711.5, 332, 49, { hole: 0xFFFFFF, clean: true, noShadow: true, outDur: .5, t0: 8.55, t1: 9.05, lift: 1.7, rad: 14, scale: 1.12, press: 8.95, seq: [[0, 'app_sheet2']] });
 
 // 차 : 탄다 / 남긴다
 // 차 화면 속 구: 화면 자리는 빈 홈만 남기고, 앱과 같은 3D 그라데이션 구가 앞으로 튀어나옴
@@ -849,7 +856,7 @@ function hud(t) {
       logoPaths.forEach((p, i) => {
         const kk = eio(lin(k, i * .07, i * .07 + .5));
         if (kk <= 0) return;
-        const u = (LOGO[i][0] - 138) / 818, c = ((t - 29) % 4) / 1.9 * 1.4 - .2, g = (u - c) / .12;
+        const u = (LOGO[i][0] - 138) / 818, c = ((t - 29) % 3.5) / 1.65 * 1.4 - .2, g = (u - c) / .12;
         const wav = t > 29 ? -30 * Math.exp(-g * g) * lin(t, 29, 29.5) : 0;
         ctx.save(); ctx.translate(0, wav + 2.5 * Math.sin(6.283 * (t / 5.3 + i * .37)));
         ctx.setLineDash([logoLen[i] * kk, logoLen[i] * 2]); ctx.stroke(p); ctx.restore();
@@ -879,8 +886,12 @@ function dim(a, b, label, k) { // 치수선
 }
 
 // ───────────────────────── 프레임 ─────────────────────────
+// 시간 휨: 가족 고르기를 조금 늘리고, 그만큼 종이비행기 비행을 줄임 (전체 길이·이후 타이밍 그대로)
+const ss = (a, b, x) => { const k = clamp((x - a) / (b - a)); return k * k * (3 - 2 * k); };
+const warpT = (u) => u - WARP * ss(4.4, 6.1, u) + WARP * ss(10.0, 13.1, u);
+const WARP = .45;
 function renderFrame(f) {
-  const t = f / FPS / SLOW;
+  const t = warpT(f / FPS / SLOW);
   update(t);
   scene.updateMatrixWorld(true);
   if (t > XA && t < XB) { // 차 지도 → 폰 B 지도: 두 화면을 겹쳐 디졸브

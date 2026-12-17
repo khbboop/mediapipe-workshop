@@ -6,7 +6,7 @@ sr, d = w.read('music_base.wav'); x = d.astype(np.float64) / 32768
 S = 1.25  # 장면 시간 → 영상 시간
 # index.html의 시간 휨(warpT)과 같은 식: 장면 시간 → 휨 전 시간 u (역함수)
 def _ss(a, b, x): k = np.clip((x - a) / (b - a), 0, 1); return k * k * (3 - 2 * k)
-_U = np.linspace(0, 40, 40001); _T = _U - .45 * _ss(4.4, 6.1, _U) + .45 * _ss(10.0, 13.1, _U) + .4 * _ss(13.3, 16.6, _U) - .6 * _ss(19.55, 21.0, _U) - .55 * _ss(21.0, 22.1, _U) - .5 * _ss(22.1, 23.2, _U) + .65 * _ss(24.4, 26.0, _U)
+_U = np.linspace(0, 40, 40001); _T = _U - .75 * _ss(4.4, 6.3, _U) + .75 * _ss(10.0, 13.1, _U) + .4 * _ss(13.3, 16.6, _U) - .6 * _ss(19.55, 21.0, _U) - .55 * _ss(21.0, 22.1, _U) - .5 * _ss(22.1, 23.2, _U) + .65 * _ss(24.4, 26.0, _U)
 def VT(t): return float(np.interp(t, _T, _U)) * S
 rng = np.random.default_rng(9); fx = np.zeros_like(x); duck = np.ones(len(x)); T = np.arange(len(x)) / sr
 def put(sig, t0, g=1, pan=0):

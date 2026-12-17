@@ -138,14 +138,16 @@ ipcMain.handle('pick', async (_e, kind) => {
     file: { properties: ['openFile'], filters: [{ name: '프로그램 · 바로가기 · 파일', extensions: ['*'] }] },
     folder: { properties: ['openDirectory'] },
     bg: { properties: ['openFile'], filters: [{ name: '배경 그림', extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp'] }] },
+    sticker: { properties: ['openFile'], filters: [{ name: '스티커 그림 (배경이 투명한 PNG 추천)', extensions: ['png', 'gif', 'webp', 'svg', 'jpg', 'jpeg'] }] },
     image: { properties: ['openFile'], filters: [{ name: '그림', extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'ico'] }] },
   }[kind];
   if (!opts) return null;
   const r = await dialog.showOpenDialog(win, opts);
   if (r.canceled || !r.filePaths[0]) return null;
   const p = r.filePaths[0];
-  if (kind === 'bg') return pathToFileURL(p).href; // 큰 그림이라 경로로 저장해요
-  if (kind === 'image') {
+  if (kind === 'bg') return pathToFileURL(p).href; // 큰 그림이라 경로로 저장해요 // 큰 그림이라 경로로 저장해요
+  // 방울 · 스티커 그림은 dataURL로 (배경 지우기에 캔버스를 쓰려면 필요해요)
+  if (kind === 'image' || kind === 'sticker') {
     const ext = path.extname(p).slice(1).toLowerCase();
     const mime = { jpg: 'jpeg', svg: 'svg+xml', ico: 'x-icon' }[ext] || ext;
     return `data:image/${mime};base64,${fs.readFileSync(p).toString('base64')}`;

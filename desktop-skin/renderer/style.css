@@ -194,3 +194,8 @@ body.snowing #snowfall { display: block; }
 .bus { animation: idle 1.6s ease-in-out infinite; }
 @keyframes idle { 50% { translate: 0 1.5px; } }
 @media (prefers-reduced-motion: reduce) { .bus, .cloud { animation: none; } }
+
+#sticker-bar { bottom: auto; top: 14px; z-index: 18; }
+body.sticker-editing #dock, body.sticker-editing #memo, body.sticker-editing #desk-grid, body.sticker-editing .preview-time { display: none !important; }
+body.sticker-editing .sticker-box { cursor: grab; }
+body.sticker-editing .sticker-box.sel { stroke: #2f7be6; stroke-dasharray: none; }

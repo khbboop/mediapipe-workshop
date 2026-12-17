@@ -46,6 +46,13 @@
           <button data-bg="custom" title="내 컴퓨터의 그림을 배경으로 써요 (다시 누르면 다른 그림 고르기)"><span class="thumb t-custom">＋</span>내 그림</button>
         </div>
       </section>
+      <section>
+        <h3>스티커</h3>
+        <div class="choices col">
+          <div class="choices"><button class="pill" id="sticker-add">그림 붙이기</button><button class="pill" id="sticker-edit">옮기기 · 크기</button></div>
+          <div class="choices"><button class="pill" data-bus="1">기본 버스 보이기</button><button class="pill" data-bus="0">숨기기</button></div>
+        </div>
+      </section>
       <section id="custom-opts">
         <h3>내 그림</h3>
         <div class="choices col">
@@ -85,6 +92,22 @@
       <button class="pill" id="spot-night">밤으로 미리 보기</button>
       <button class="pill" id="spot-undo">되돌리기</button>
       <button class="pill" id="spot-clear">불빛 모두 지우기</button>
+    </div>
+  </div>
+
+  <!-- 스티커 옮기기 · 크기 -->
+  <div id="sticker-bar" class="sheet hidden">
+    <div class="sheet-head"><b>스티커</b>
+      <span class="hint">끌어서 옮기기 · 마우스 휠로 크기 · 오른쪽 클릭으로 지우기</span>
+      <button id="sticker-done" class="pill primary">완료</button>
+    </div>
+    <div class="choices wrap">
+      <button class="pill" id="sticker-more">그림 더 붙이기</button>
+      <button class="pill" id="sticker-small">선택한 스티커 작게</button>
+      <button class="pill" id="sticker-big">크게</button>
+      <button class="pill" id="sticker-flip">좌우 뒤집기</button>
+      <button class="pill" id="sticker-white">흰 배경 지우기</button>
+      <button class="pill" id="sticker-del">지우기</button>
     </div>
   </div>
 

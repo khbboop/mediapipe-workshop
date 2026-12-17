@@ -1,4 +1,4 @@
-import { buildScene, updateSky, updateClock, updateSnowBank, setCustomImage, updateCustomSpots } from './scene.js';
+import { buildScene, updateSky, updateClock, updateSnowBank, setCustomImage, updateCustomSpots, updateStickers } from './scene.js';
 
 // Electron에서 실행하면 preload.js가 window.skin을 넣어 줘요.
 // 브라우저에서 열면(미리보기) 아래 대체 함수로 돌아가요.
@@ -6,12 +6,13 @@ const api = window.skin || {
   preview: true,
   open: async t => { if (/^https?:/.test(t)) window.open(t, '_blank'); else toast(`미리보기에서는 열 수 없어요: ${t}`); },
   // 미리보기: 그림은 고를 수 있어요 (방울 · 메모지 그림은 저장되도록 dataURL로)
-  pick: kind => !['bg', 'image'].includes(kind) ? (toast('미리보기에서는 파일을 고를 수 없어요'), Promise.resolve(null)) : new Promise(res => {
+  pick: kind => !['bg', 'image', 'sticker'].includes(kind) ? (toast('미리보기에서는 파일을 고를 수 없어요'), Promise.resolve(null)) : new Promise(res => {
     const f = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/*' });
     f.onchange = () => {
       const file = f.files[0];
       if (!file) return res(null);
       if (kind === 'bg') return res(URL.createObjectURL(file));
+      // 스티커는 미리보기에서도 남도록 dataURL로 (아래로 이어짐)
       const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(file);
     };
     f.click();
@@ -52,11 +53,14 @@ const DEFAULT = () => ({
   customBg: null,
   customSpots: { windows: [], clock: null },
   customSnow: false,
+  stickers: [],
+  hideBus: false,
 });
 
 let state = load();
 // 내 그림 자리 맞추기 상태
 let editing = false, tool = 'win', previewNight = false, undoStack = [];
+let stickerEditing = false, selSticker = -1;
 function load() {
   try { return { ...DEFAULT(), ...JSON.parse(localStorage.getItem(KEY)) }; } catch { return DEFAULT(); }
 }
@@ -339,6 +343,9 @@ function renderSettings() {
   updateSnowBank(isSnowing() ? state.winterMs / WINTER_FULL : 0);
   setCustomImage(state.bg === 'custom' ? state.customBg : null);
   updateCustomSpots(state.customSpots, editing);
+  updateStickers(state.stickers, stickerEditing, state.hideBus);
+  document.querySelectorAll('.sticker-box').forEach(b => b.classList.toggle('sel', Number(b.dataset.i) === selSticker));
+  document.querySelectorAll('[data-bus]').forEach(b => b.classList.toggle('on', (b.dataset.bus === '0') === !!state.hideBus));
   document.querySelectorAll('[data-csnow]').forEach(b => b.classList.toggle('on', (b.dataset.csnow === '1') === !!state.customSnow));
   const ct = document.querySelector('.t-custom');
   ct.classList.toggle('has', !!state.customBg);
@@ -368,7 +375,7 @@ function openSettings() { toggleDeskPop(false); $('#settings').classList.remove(
 function closeSettings() { $('#settings').classList.add('hidden'); }
 $('#done').onclick = closeSettings;
 addEventListener('keydown', e => {
-  if (e.key === 'Escape') { if (editing) return endSpots(); closeSettings(); closeMenu(); toggleDeskPop(false); }
+  if (e.key === 'Escape') { if (stickerEditing) return endStickers(); if (editing) return endSpots(); closeSettings(); closeMenu(); toggleDeskPop(false); }
   if (editing && (e.ctrlKey || e.metaKey) && e.key === 'z') $('#spot-undo').click();
 });
 
@@ -446,6 +453,120 @@ addEventListener('pointerup', e => {
   const [x, y] = toScene(e), w = Math.abs(x - drag.x), h = Math.abs(y - drag.y);
   if (w > 6 && h > 6) { snapshot(); spots().windows.push([Math.min(x, drag.x), Math.min(y, drag.y), w, h]); save(); }
   drag = null; renderSettings();
+});
+
+// ---------- 스티커 ----------
+const stickers = () => state.stickers || (state.stickers = []);
+document.querySelectorAll('[data-bus]').forEach(b => b.onclick = () => { state.hideBus = b.dataset.bus === '0'; save(); renderSettings(); });
+async function addSticker() {
+  const src = await api.pick('sticker');
+  if (!src) return;
+  const img = new Image();
+  img.onload = () => {
+    const w = 260, h = Math.round(w * (img.naturalHeight / img.naturalWidth || 0.6));
+    // 처음에는 도로 위 오른쪽에 놓아요 (바닥에 맞춰)
+    stickers().push({ src, x: 1300, y: 905 - h, w, h });
+    selSticker = stickers().length - 1;
+    save(); startStickers();
+  };
+  img.onerror = () => toast('그림을 열 수 없어요');
+  img.src = src;
+}
+function startStickers() {
+  closeSettings(); stickerEditing = true;
+  document.body.classList.add('sticker-editing'); $('#sticker-bar').classList.remove('hidden');
+  renderSettings();
+}
+function endStickers() {
+  stickerEditing = false; selSticker = -1;
+  document.body.classList.remove('sticker-editing'); $('#sticker-bar').classList.add('hidden');
+  save(); renderSettings();
+}
+function scaleSticker(i, k) {
+  const st = stickers()[i]; if (!st) return toast('먼저 스티커를 눌러 고르세요');
+  const bottom = st.y + st.h, cx = st.x + st.w / 2;
+  st.w = Math.max(30, Math.min(1600, st.w * k)); st.h = Math.max(20, Math.min(1000, st.h * k));
+  st.x = cx - st.w / 2; st.y = bottom - st.h; // 바닥은 그대로
+  save(); renderSettings();
+}
+function delSticker(i) { if (stickers()[i]) { stickers().splice(i, 1); selSticker = -1; save(); renderSettings(); } }
+$('#sticker-add').onclick = addSticker;
+$('#sticker-more').onclick = addSticker;
+$('#sticker-edit').onclick = () => stickers().length ? startStickers() : addSticker();
+$('#sticker-done').onclick = endStickers;
+$('#sticker-small').onclick = () => scaleSticker(selSticker, 0.88);
+$('#sticker-big').onclick = () => scaleSticker(selSticker, 1.14);
+$('#sticker-del').onclick = () => delSticker(selSticker);
+$('#sticker-white').onclick = async () => {
+  const st = stickers()[selSticker]; if (!st) return toast('먼저 스티커를 눌러 고르세요');
+  if (!st.noWhite && !st.cut) {
+    try { st.cut = await cutWhiteBackground(st.src); } catch { return toast('이 그림은 배경을 지울 수 없어요'); }
+  }
+  st.noWhite = !st.noWhite; save(); renderSettings();
+};
+// 그림 테두리에서 이어진 흰색(에 가까운) 부분만 투명하게 지워요. 안쪽 흰 눈동자 같은 건 그대로 둬요
+function cutWhiteBackground(src) {
+  return new Promise((res, rej) => {
+    const img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, 900 / Math.max(img.naturalWidth, img.naturalHeight));
+      const w = Math.round(img.naturalWidth * k), h = Math.round(img.naturalHeight * k);
+      const cv = Object.assign(document.createElement('canvas'), { width: w, height: h });
+      const g = cv.getContext('2d'); g.drawImage(img, 0, 0, w, h);
+      const d = g.getImageData(0, 0, w, h), p = d.data;
+      const white = i => p[i + 3] > 0 && p[i] > 228 && p[i + 1] > 228 && p[i + 2] > 228;
+      const seen = new Uint8Array(w * h), stack = [];
+      for (let x = 0; x < w; x++) stack.push(x, (h - 1) * w + x);
+      for (let y = 0; y < h; y++) stack.push(y * w, y * w + w - 1);
+      while (stack.length) {
+        const n = stack.pop();
+        if (seen[n]) continue; seen[n] = 1;
+        if (!white(n * 4)) continue;
+        p[n * 4 + 3] = 0;
+        const x = n % w;
+        if (x > 0) stack.push(n - 1); if (x < w - 1) stack.push(n + 1);
+        if (n >= w) stack.push(n - w); if (n < w * (h - 1)) stack.push(n + w);
+      }
+      g.putImageData(d, 0, 0);
+      res(cv.toDataURL('image/png'));
+    };
+    img.onerror = rej;
+    img.src = src;
+  });
+}
+$('#sticker-flip').onclick = () => { const st = stickers()[selSticker]; if (!st) return toast('먼저 스티커를 눌러 고르세요'); st.flip = !st.flip; save(); renderSettings(); };
+let sdrag = null;
+$('#stage').addEventListener('pointerdown', e => {
+  if (!stickerEditing || e.button !== 0) return;
+  const box = e.target.closest?.('.sticker-box');
+  if (!box) { selSticker = -1; renderSettings(); return; }
+  selSticker = Number(box.dataset.i);
+  const [x, y] = toScene(e), st = stickers()[selSticker];
+  sdrag = { dx: x - st.x, dy: y - st.y };
+  renderSettings();
+});
+addEventListener('pointermove', e => {
+  if (!sdrag) return;
+  const [x, y] = toScene(e), st = stickers()[selSticker];
+  st.x = x - sdrag.dx; st.y = y - sdrag.dy;
+  updateStickers(state.stickers, true, state.hideBus);
+  document.querySelectorAll('.sticker-box').forEach(b => b.classList.toggle('sel', Number(b.dataset.i) === selSticker));
+});
+addEventListener('pointerup', () => { if (sdrag) { sdrag = null; save(); } });
+$('#stage').addEventListener('wheel', e => {
+  if (!stickerEditing) return;
+  const box = e.target.closest?.('.sticker-box');
+  const i = box ? Number(box.dataset.i) : selSticker;
+  if (i < 0) return;
+  e.preventDefault(); selSticker = i;
+  scaleSticker(i, e.deltaY < 0 ? 1.06 : 0.94);
+}, { passive: false });
+$('#stage').addEventListener('contextmenu', e => {
+  const box = e.target.closest?.('.sticker-box');
+  if (!stickerEditing || !box) return;
+  e.preventDefault();
+  const i = Number(box.dataset.i);
+  menu(e, [{ text: '스티커 지우기', run: () => delSticker(i) }]);
 });
 
 // ---------- 작업 표시줄 아이콘에서 온 명령 ----------

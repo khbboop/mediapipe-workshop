@@ -359,7 +359,7 @@ function haloLayer(wins) {
 // x, y: 버스 몸통 왼쪽 위. 앞쪽(왼쪽)을 보고 서 있어요
 function bus(x, y) {
   const w = 300, h = 100;
-  let s = `<g class="bus">`;
+  let s = `<g class="bus" id="bus">`;
   // 지붕 위 표지판
   s += `<rect x="${x + 120}" y="${y - 18}" width="80" height="20" rx="8" fill="#ffd84a" stroke="${INK}" stroke-width="${SW}"/>`;
   s += `<circle cx="${x + 140}" cy="${y - 8}" r="5" fill="#ff8a3d"/><rect x="${x + 152}" y="${y - 11}" width="36" height="6" rx="3" fill="#ff8a3d"/>`;
@@ -491,6 +491,8 @@ export function buildScene() {
       <polygon points="${pts([[380, 862], [1580, 862], [1610, 884], [350, 884]])}" fill="#e7e2e6" stroke="${INK}" stroke-width="${SW}"/>
     </g>
     ${bus(1330, 790)}
+    <!-- 내 스티커 (내 컴퓨터의 그림을 장면에 붙여요) -->
+    <g id="stickers"></g>
   </g>
 
   <!-- 내 그림 배경 (꾸미기에서 고르면 보여요) -->
@@ -601,6 +603,14 @@ export function updateClock(d) {
 }
 
 // 내 그림 배경: url이 있으면 장면 대신 그 그림을 보여 줘요
+// 스티커: list = [{ src, x, y, w, h }] (장면 좌표). editing이면 테두리를 보여 줘요
+export function updateStickers(list, editing, hideBus) {
+  $('bus').style.display = hideBus ? 'none' : '';
+  $('stickers').innerHTML = (list || []).map((st, i) =>
+    `<image class="sticker" data-i="${i}" href="${String(st.noWhite && st.cut ? st.cut : st.src).replace(/"/g, '&quot;')}" x="${st.x}" y="${st.y}" width="${st.w}" height="${st.h}" preserveAspectRatio="xMidYMid meet"${st.flip ? ` transform="translate(${2 * st.x + st.w} 0) scale(-1 1)"` : ''}/>`
+    + (editing ? `<rect class="sticker-box" data-i="${i}" x="${st.x}" y="${st.y}" width="${st.w}" height="${st.h}" fill="#fff" fill-opacity=".01" stroke="#e8573c" stroke-width="3" stroke-dasharray="8 5"/>` : '')).join('');
+}
+
 export function setCustomImage(url) {
   const img = $('custom-img');
   if (url) { img.setAttribute('href', url); img.style.display = ''; }

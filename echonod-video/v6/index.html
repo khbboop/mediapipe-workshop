@@ -323,7 +323,7 @@ const PA = makeDevice({ cool: true, pos: V(0, 5, 0), SW: 370, SH: 802, s: .01, r
   seq: [[0, 'app_home'], [SEQ_T0 + .05, 'SEQ'], [6.3, 'app_sheet0'], [6.7, 'app_sheet1'], [8.45, 'app_sheet2'], [9.75, 'app_after', .55], [10.55, 'app_toast', .75]] });
 phoneBody(PA, 1.0);
 const PB = makeDevice({ cool: true, pos: V(66, 5, 0), SW: 370, SH: 802, s: .01, rad: .45, z0: 0,
-  seq: [[0, 'app_lib'], [22.05, 'app_pl'], [23.3, 'app_cloud'], [24.4, 'app_cloud_empty', .25]] });  // 카메라가 다가가면 화면 속 점이 입체 점으로 바뀜
+  seq: [[0, 'app_lib'], [22.05, 'app_pl'], [23.3, 'app_cloud_empty', .3]] });  // 카메라가 다가가면 화면 속 점이 입체 점으로 바뀜
 phoneBody(PB, 19.0);
 const CAR = makeDevice({ pos: V(34, 3.9, -2), SW: 1600, SH: 400, s: .01, rad: .22, z0: 0,
   seq: [[0, 'car_logo'], [13.75, 'car_k0'], [14.15, 'car_k1'], [14.6, 'car_k2'], [15.05, 'car_k3'], [15.5, 'car_k4'], [15.95, 'car_k5'],
@@ -522,11 +522,19 @@ const D = [];
     const st = PB.px(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr, .1).add(PB.g.position);
     const dir = V(r() - .5, r() - .35, r() * .9 + .2).normalize();
     const fy = 1 - 2 * (i + .5) / NDOT, fr = Math.sqrt(1 - fy * fy), fa = i * 2.39996;  // 구 위에 고르게 (피보나치)
-    D.push({ sd: V(fr * Math.cos(fa), fy, fr * Math.sin(fa)), st, dir, dist: 2.5 + r() * 5.5, sz: .045 + r() * .045, ph: r() * 6.28, c, del: r() * .35, cd: r() * .5 });
+    const oz = (r() * 2 - 1) * cr * .85 + [45, -40, -25, 15][c];   // 화면 속 구름의 깊이 (회전용)
+    D.push({ q: V(cx - 190 + Math.cos(a) * rr, cy - 400 + Math.sin(a) * rr, oz), sd: V(fr * Math.cos(fa), fy, fr * Math.sin(fa)), st, dir, dist: 2.5 + r() * 5.5, sz: .045 + r() * .045, ph: r() * 6.28, c, del: r() * .35, cd: r() * .5 });
     dots.setColorAt(i, new THREE.Color(dotCols[c]));
   }
 }
 const ORB_END = V(66, 9.1, -22);
+// 폰 B 홈 화면의 점 구름: 실제 앱처럼 구가 은은하게 돌아감 (화면 위에 납작하게, 깊이는 크기로)
+function cloudPos(d, t) {
+  const a = (t - 23.3) * SLOW * .55, ca = Math.cos(a), sa = Math.sin(a), q = d.q;
+  const x = q.x * ca + q.z * sa, z = -q.x * sa + q.z * ca, y = q.y + Math.sin(t * SLOW * .9 + d.ph) * 1.5;
+  d.dep = z / 120;
+  return PB.px(190 + x, 400 + y, .1 + .0004 * z).add(PB.g.position);
+}
 const tmpM = new THREE.Matrix4(), tmpQ = new THREE.Quaternion(), tmpS = new THREE.Vector3();
 
 // ───────────────────────── 카메라 (멈추지 않는 경로) ─────────────────────────
@@ -684,19 +692,19 @@ function update(t) {
   } else pin.visible = false;
 
   // 점: 폰 B에서 터져나오고 → 엔딩 오브로 모임
-  const dShow = lin(t, 24.15, 24.4) * (t < 27.4 ? 1 : 0);
+  const dShow = lin(t, 23.05, 23.35) * (t < 27.4 ? 1 : 0);
   dots.visible = dShow > 0;
   if (dots.visible) {
     D.forEach((d, i) => {
       // 화면 속 점 → 카메라가 들어가면 폰 속 공간으로 깊게 펼쳐짐
       const kb = eo(lin(t, 24.6, 25.25 + d.del * .4)); // 카메라가 화면을 통과하는 순간부터 깊이로 펼쳐짐
       const kc = eio(lin(t, 25.3 + d.cd * .3, 26.5 + d.cd * .3));
-      const p = V(d.st.x + ((d.st.x - 66) * 1.6 + d.dir.x * 2.2) * kb, d.st.y + ((d.st.y - 5) * 1.6 + (d.dir.y - .1) * 1.8) * kb + Math.sin(t * 2 + d.ph) * .12 * kb, d.st.z - (3.5 + d.dist * 1.5) * kb);
+      const st = cloudPos(d, t), p = V(st.x + ((st.x - 66) * 1.6 + d.dir.x * 2.2) * kb, st.y + ((st.y - 5) * 1.6 + (d.dir.y - .1) * 1.8) * kb + Math.sin(t * 2 + d.ph) * .12 * kb, st.z - (3.5 + d.dist * 1.5) * kb);
       const gR = endOrbS(t) * mix(1.12, .8, eio(lin(t, 26.65, 27.35)));  // 구 크기의 점 공으로 모였다가 구 속으로 스며듦
       const sw = (1 - kc) * 1.8 + t * .5, cs = Math.cos(sw), sn = Math.sin(sw);   // 모이는 동안 구 둘레를 천천히 감돎
       tmpV.set(d.sd.x * cs - d.sd.z * sn, d.sd.y, d.sd.x * sn + d.sd.z * cs).multiplyScalar(gR).add(ORB_END);
       p.lerp(tmpV, kc);
-      const s = d.sz * (1 + kb * 1.4) * (1 - kc * .2) * clamp((cam.position.z - p.z - .1) / .5) * dShow * (1 - eio(lin(t, 26.7, 27.35)));
+      const s = d.sz * (1 + kb * 1.4) * (1 - kc * .2) * (1 + .25 * (d.dep || 0) * (1 - kb)) * clamp((cam.position.z - p.z - .1) / .5) * dShow * (1 - eio(lin(t, 26.7, 27.35)));
       tmpM.compose(p, tmpQ, tmpS.set(s, s, s)); dots.setMatrixAt(i, tmpM);
     });
     dots.instanceMatrix.needsUpdate = true;
@@ -871,8 +879,8 @@ function hud(t) {
       logoPaths.forEach((p, i) => {
         const kk = eio(lin(k, i * .07, i * .07 + .5));
         if (kk <= 0) return;
-        const u = (LOGO[i][0] - 138) / 818, c = ((t - 29) % 2.1) / .9 * 1.4 - .2, g = (u - c) / .12;
-        const wav = t > 29 ? -30 * Math.exp(-g * g) * lin(t, 29, 29.5) : 0;
+        const wp = lin(t, 29.0, 29.95), u = (LOGO[i][0] - 138) / 818, c = -.2 + 1.4 * Math.pow(wp, 1.9), g = (u - c) / .12;  // 한 번만, 뒤 글자로 갈수록 빨라짐
+        const wav = t > 29 && wp < 1 ? -30 * Math.exp(-g * g) * lin(t, 29, 29.25) : 0;
         ctx.save(); ctx.translate(0, wav + 2.5 * Math.sin(6.283 * (t / 5.3 + i * .37)));
         ctx.setLineDash([logoLen[i] * kk, logoLen[i] * 2]); ctx.stroke(p); ctx.restore();
       });
@@ -917,6 +925,7 @@ function renderFrame(f) {
     ctx.globalAlpha = 1; ctx.drawImage(gl.domElement, 0, 0, W, H);
   }
   hud(t);
+  { const wo = eio(lin(t, 30.55, 31.3)); if (wo > 0) { ctx.globalAlpha = wo; ctx.fillStyle = '#FFFFFF'; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; } } // 화이트 아웃
 }
 window.renderFrame = renderFrame;
 window.ready = Promise.all([texReady, seqReady, document.fonts.load('400 20px P'), document.fonts.load('500 20px P'), document.fonts.load('600 20px P')]).then(() => { planCallouts(); renderFrame(0); return true; });

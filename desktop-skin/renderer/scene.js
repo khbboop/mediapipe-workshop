@@ -33,6 +33,9 @@ const PAPER = `
   </filter>
   <filter id="to-black"><feColorMatrix type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0"/></filter>
   <filter id="soft"><feGaussianBlur stdDeviation="2.2"/></filter>
+  <filter id="halo" x="-60%" y="-60%" width="220%" height="220%">
+    <feGaussianBlur stdDeviation="16"/>
+  </filter>
   <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
     <feGaussianBlur stdDeviation="7" result="b"/>
     <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
@@ -300,6 +303,14 @@ function wall() {
   return s;
 }
 
+// ---------- 창문에서 은은하게 번지는 빛 ----------
+// 흐린 빛 덩어리를 창보다 조금 크게, 옅게 깔고 아래쪽으로 살짝 더 흘려요
+function haloLayer(wins) {
+  return `<g filter="url(#halo)" style="mix-blend-mode:screen" opacity=".55">${wins.map(([x, y, w, h]) =>
+    `<rect x="${x - 8}" y="${y - 6}" width="${w + 16}" height="${h + 14}" rx="10" fill="#ffc861"/>`
+    + `<ellipse cx="${x + w / 2}" cy="${y + h + 10}" rx="${w * 0.6}" ry="${Math.min(40, h * 0.35)}" fill="#ffb84a" opacity=".6"/>`).join('')}</g>`;
+}
+
 // ---------- 장면 전체 ----------
 export function buildScene() {
   WINS.length = 0;
@@ -309,8 +320,9 @@ export function buildScene() {
   const cp = carport();
   const wl = wall();
   // 불빛은 유리 안에만 (번지지 않게), 창틀 선은 그 위에 다시 그려요
-  const glow = WINS.map(([x, y, w, hh, split]) =>
+  const glow = haloLayer(WINS) + WINS.map(([x, y, w, hh, split]) =>
     `<rect x="${x}" y="${y + 2}" width="${w}" height="${hh - 4}" fill="url(#lamp)"/>`
+    + `<rect x="${x}" y="${y + 2}" width="${w}" height="${hh - 4}" fill="url(#lamp-core)"/>`
     + `<rect x="${x}" y="${y}" width="${w}" height="${hh}" fill="none" stroke="${INK}" stroke-width="${SW}"/>`
     + (split ? line(x + w / 2, y, x + w / 2, y + hh, INK, 2.5) : '')).join('');
 
@@ -330,6 +342,10 @@ export function buildScene() {
       <stop offset="0" stop-color="var(--haze)" stop-opacity="0"/>
       <stop offset="1" stop-color="var(--haze)" stop-opacity=".85"/>
     </linearGradient>
+    <radialGradient id="lamp-core" cx=".5" cy=".45" r=".6">
+      <stop offset="0" stop-color="#fffbe6" stop-opacity=".75"/>
+      <stop offset="1" stop-color="#fffbe6" stop-opacity="0"/>
+    </radialGradient>
     <linearGradient id="lamp" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0" stop-color="#fff0b8"/>
       <stop offset="1" stop-color="#f4c055"/>
@@ -511,7 +527,9 @@ export function setCustomImage(url) {
 export function updateCustomSpots(spots, editing) {
   const wins = spots?.windows || [];
   $('custom-glow').innerHTML = wins.map(([x, y, w, h]) =>
-    `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="url(#lamp)" opacity=".9"/>`).join('');
+    `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="url(#lamp)" opacity=".9"/>`
+    + `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="url(#lamp-core)"/>`).join('');
+  $('custom-glow').innerHTML = haloLayer(wins) + $('custom-glow').innerHTML;
   const c = spots?.clock, clock = $('custom-clock');
   if (c && $('custom-img').style.display !== 'none') {
     clock.style.display = '';

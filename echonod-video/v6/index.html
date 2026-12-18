@@ -26,7 +26,7 @@ import { ORB_FS, orbTumble } from './orb.js';
 const W = 1920, H = 1080, FPS = 30, DUR = 32, SLOW = 1.25;
 const BEAT = 60 / 128, BAR = BEAT * 4;
 const INS = 16.45, INS_U = 16.077, INSD = 2.8; let SI = -99;  // 삽입 장면 (장면 시간 16.45에서 2.8초)
-const TRIPSEQ = [[0, 'car_k5'], [.5, 'trip_load', .4], [.85, 'trip_3', .06], [1.1, 'trip_4', .06], [1.35, 'trip_6', .06], [1.6, 'trip_8', .06], [1.85, 'trip_11', .06], [2.15, 'trip_done', .2]];
+const TRIPSEQ = [[0, 'car_k5'], [.5, 'trip_load', .4], [2.25, 'trip_full', .3]];
 const INK = '#2B2433', PAPER = '#EAEFF6';
 const FAM = { pink: '#FF377A', blue: '#3F6BFF', yellow: '#FFE54A', purple: '#9B4AEF' };
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
@@ -54,7 +54,7 @@ const ctx = out.getContext('2d');
 
 // ───────────────────────── 텍스처 ─────────────────────────
 const TEX_NAMES = ['app_home', 'app_cloud', 'app_sheet0', 'app_sheet0b', 'app_sheet1', 'app_sheet2', 'app_toast', 'app_pl', 'app_pl_card', 'app_lib', 'app_cloud_empty', 'app_after',
-  'trip_load', 'trip_3', 'trip_4', 'trip_6', 'trip_8', 'trip_11', 'trip_done', 'car_logo', 'car_k0', 'car_k1', 'car_k2', 'car_k3', 'car_k4', 'car_k5', 'car_map', 'car_like0', 'car_like1', 'car_like2',
+  'trip_load', 'trip_full', 'trip_3', 'trip_4', 'trip_6', 'trip_8', 'trip_11', 'trip_done', 'car_logo', 'car_k0', 'car_k1', 'car_k2', 'car_k3', 'car_k4', 'car_k5', 'car_map', 'car_like0', 'car_like1', 'car_like2',
   'car_pin0', 'car_pin1', 'car_pin2', 'car_ring'];
 const TEX = {};
 const loader = new THREE.TextureLoader();
@@ -159,7 +159,7 @@ function blob(x, z, sx, sz, op = .16) {
 // ───────────────────────── UI 평면 셰이더 ─────────────────────────
 const UI_VS = 'uniform vec2 size;varying vec2 vUv;void main(){vUv=position.xy/size+.5;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}';
 const UI_FS = `
-uniform sampler2D map,map2; uniform vec4 r1,r2; uniform vec2 size; uniform float rad,op,mixv,wipe,edge,spin,glint,cool;
+uniform sampler2D map,map2; uniform vec4 r1,r2; uniform vec2 size; uniform float rad,op,mixv,wipe,edge,spin,glint,cool,revN; uniform vec2 revR;
 varying vec2 vUv;
 void main(){
   vec2 p=(vUv-.5)*size; vec2 q=abs(p)-size*.5+rad; float d=length(max(q,0.))+min(max(q.x,q.y),0.)-rad;
@@ -169,6 +169,7 @@ void main(){
   vec4 c1=texture2D(map,r1.xy+uv*r1.zw); vec4 c2=texture2D(map2,r2.xy+uv*r2.zw);
   float m = wipe>.5 ? step(mixv,vUv.x) : mixv;
   vec4 c=mix(c1,c2,m);
+  if(revN>-.5){ float py=(1.-vUv.y)*size.y/.01; float row=(py-revR.x)/revR.y; if(row>0.){ float f=clamp((revN-floor(row))*1.6,0.,1.); c.rgb=mix(vec3(1.),c.rgb,f); } }  // 줄 단위로 채워짐
   float ln=clamp(1.-abs(d+fw*1.1)/(fw*1.1),0.,1.)*edge;
   c.rgb=mix(c.rgb,vec3(.0242,.0176,.0331),ln);
   float band=exp(-pow((vUv.x*.6+vUv.y*.4-glint)*6.,2.)); c.rgb+=band*.12;
@@ -185,7 +186,7 @@ function coolHex(h) { // 셰이더의 쿨톤 변환과 같은 값 (흰 바탕 �
 function uiMat(w, h, rad) {
   return new THREE.ShaderMaterial({ transparent: true, extensions: {}, vertexShader: UI_VS, fragmentShader: UI_FS,
     uniforms: { map: { value: null }, map2: { value: null }, r1: { value: new THREE.Vector4(0, 0, 1, 1) }, r2: { value: new THREE.Vector4(0, 0, 1, 1) },
-      size: { value: new THREE.Vector2(w, h) }, rad: { value: rad }, op: { value: 1 }, mixv: { value: 0 }, wipe: { value: 0 }, edge: { value: 0 }, spin: { value: 0 }, glint: { value: -2 }, cool: { value: 0 } } });
+      size: { value: new THREE.Vector2(w, h) }, rad: { value: rad }, op: { value: 1 }, mixv: { value: 0 }, wipe: { value: 0 }, edge: { value: 0 }, spin: { value: 0 }, glint: { value: -2 }, cool: { value: 0 }, revN: { value: -1 }, revR: { value: new THREE.Vector2(0, 1) } } });
 }
 const SH_FS = `uniform vec2 size,hs; uniform float rad,op,blur; varying vec2 vUv;
 void main(){ vec2 p=(vUv-.5)*size; vec2 q=abs(p)-hs+rad; float d=length(max(q,0.))+min(max(q.x,q.y),0.)-rad;
@@ -237,7 +238,7 @@ function pop(dev, x, y, w, h, o = {}) {
   sl.computeLineDistances(); sock.add(sl); sl.position.z = .002;
   const base0 = dev.px(x + w / 2, y + h / 2); sock.position.set(base0.x, base0.y, base0.z + .007); sock.renderOrder = 1;
   if (o.socket !== false) dev.g.add(sock);
-  if (o.clean) { const s0 = dev.s || .01; sock.scale.set(1 + 10 * s0 / (w * s0), 1 + 10 * s0 / (h * s0), 1); } // 자국 없이: 화면 속 원래 테두리까지 덮음
+  if (o.clean && o.pad !== 0) { const s0 = dev.s || .01; sock.scale.set(1 + 10 * s0 / (w * s0), 1 + 10 * s0 / (h * s0), 1); } // 자국 없이: 화면 속 원래 테두리까지 덮음
   const sh = new THREE.Mesh(new THREE.PlaneGeometry(ww + 2, hh + 2), shMat(ww + 2, hh + 2));
   sh.material.uniforms.rad.value = o.pin ? ww / 2 : rad; sh.renderOrder = 1;
   dev.g.add(sh); dev.g.add(m);
@@ -251,12 +252,13 @@ function updDevice(dev, tD) {
   dev.g.updateMatrixWorld(true);
   let [a, b, k] = seqAt(dev.seq, tD);
   // 플레이리스트 합치기 장면(삽입 구간): 차 화면이 실제 '탑승자 플레이리스트' 화면으로 바뀜
-  if (dev === CAR && SI >= 0 && tD < 16.75) [a, b, k] = SI < INSD ? seqAt(TRIPSEQ, SI) : ['trip_done', 'car_map', eio(lin(tD, 16.5, 16.75))];
+  if (dev === CAR && SI >= 0 && tD < 16.75) [a, b, k] = SI < INSD ? seqAt(TRIPSEQ, SI) : ['trip_full', 'car_map', eio(lin(tD, 16.5, 16.75))];
   setTex(dev.scr.material, a, b, k);
   dev.scr.material.uniforms.op.value = dev.op;
   dev.scr.visible = dev.op > 0;
   for (const P of dev.pops) {
     const t = P.o.ins ? SI : tD;   // 삽입 장면의 조각은 삽입 구간 시계로 움직임
+    if (P.o.rows) { const r = P.o.rows; P.face.uniforms.revR.value.set(r.top, r.h); P.face.uniforms.revN.value = (t - r.t0) / r.dt; }
     const o = P.o, kin = (o.soft ? eio : back)(lin(t, o.t0, o.t0 + (o.inDur || .5))), kout = eio(lin(t, o.t1, o.t1 + (o.outDur || .4)));
     let k = kin * (1 - kout);
     // 팝 위에서도 같은 텍스처 순서를 따른다 (o.seq가 있으면 그것)
@@ -392,16 +394,17 @@ const EQ = (() => { // 고른 노래의 재생 표시(막대 3개)가 음악에 
 const chips = [[19, 108], [135, 119], [261, 108]].map(([x, w], i) => pop(PA, x, 615.5, w, 32, { hole: 0xFFFFFF, clean: true, noShadow: true, t0: 7.45 + .08 * i, t1: 8.45, lift: 1.1, out: 0, ph: 0, rad: 16, scale: 1.12, seq: [[0, 'app_sheet1']] }));
 const pMsg = pop(PA, 19, 657, 332, 43, { hole: 0xFFFFFF, clean: true, noShadow: true, outDur: .5, t0: 7.6, t1: 8.95, lift: 1.5, rad: 12, scale: 1.18, wipe: { a: 'app_sheet2', b: 'app_sheet1', from: .03, to: .03, t0: 0, t1: 1 } });
 pMsg.o.wipe = { a: 'app_sheet2', b: 'app_sheet1', from: .06, to: .62, t0: 7.85, t1: 8.5 }; // 글자가 타이핑되듯 드러남 (왼쪽=sheet2)
-const pSend = pop(PA, 19, 711.5, 332, 49, { hole: 0xFFFFFF, clean: true, noShadow: true, outDur: .5, t0: 8.55, t1: 9.05, lift: 1.7, rad: 14, scale: 1.12, press: 8.95, seq: [[0, 'app_sheet2']] });
+const pSend = pop(PA, 19, 711.5, 332, 49, { hole: 0xFFFFFF, clean: true, noShadow: true, outDur: .6, pressK: 0, t0: 8.55, t1: 8.97, lift: 1.7, rad: 14, scale: 1.12, press: 8.95, seq: [[0, 'app_sheet2']] });
 
 // 차 : 탄다 / 남긴다
 // 차 화면 속 구: 화면 자리는 빈 홈만 남기고, 앱과 같은 3D 그라데이션 구가 앞으로 튀어나옴
-const pOrbC = pop(CAR, 720, 75, 160, 160, { t0: 13.8, t1: 16.55, lift: .9, rad: 80, ghost: true });
+const pOrbC = pop(CAR, 720, 75, 160, 160, { t0: 13.8, t1: 16.1, outDur: .3, lift: .9, rad: 80, ghost: true });
 const names = { 성훈: [814, 14.15], 민서: [673, 14.6], 정은: [744, 15.05], 민호: [885, 15.5] };
 const pNP = pop(CAR, 1216, 11, 371, 378, { seq: [[0, 'car_map']], t0: 16.8, t1: 19.95, lift: 1.1, rad: 16, scale: 1.04 });
 // 플레이리스트 합치기 (삽입 장면, 시계 = SI): 커버 카드와 곡 목록 카드가 튀어나오고, 그 안에서 탑승한 가족의 노래가 한 곡씩 채워짐
-pop(CAR, 893.3, 11.1, 266.7, 377.8, { ins: true, soft: true, inDur: .85, outDur: .7, t0: .55, t1: 2.25, lift: .55, rad: 14, scale: 1.02, out: 0, bob: .04, hole: 0xFFFFFF, clean: true, noShadow: true, seq: TRIPSEQ });
-const pTripList = pop(CAR, 1168.9, 11.1, 417.8, 377.8, { ins: true, soft: true, inDur: .85, outDur: .7, t0: .68, t1: 2.3, lift: .9, rad: 14, scale: 1.03, out: 0, bob: .04, hole: 0xFFFFFF, clean: true, noShadow: true, seq: TRIPSEQ });
+pop(CAR, 893.3, 11.1, 266.7, 377.8, { ins: true, soft: true, inDur: .85, outDur: .7, t0: .55, t1: 2.25, lift: .55, rad: 14, scale: 1.02, out: 0, bob: .04, socket: false, noShadow: true, seq: [[0, 'trip_load'], [1.95, 'trip_full', .35]] });  // 커버: 가족 색 → 완성된 커버
+const pTripList = pop(CAR, 1168.9, 11.1, 417.8, 377.8, { ins: true, soft: true, inDur: .85, outDur: .7, t0: .68, t1: 2.3, lift: .9, rad: 14, scale: 1.03, out: 0, bob: .04, hole: 0xFFFFFF, clean: true, pad: 0, noShadow: true, seq: [[0, 'trip_full']],
+  rows: { top: 50, h: 51.2, t0: .85, dt: .2 } });  // 곡 목록: 탑승한 가족의 노래가 한 줄씩 채워짐
 const NPB = (() => { // 재생바: 카드 좌표(1600×400 기준) → 카드 로컬
   const L = X => (X - 1401.5) * .01, Y = y => -(y - 200) * .01, mk = (g, c, z) => { const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: c, transparent: true, depthWrite: false })); m.position.z = z; m.renderOrder = 3; pNP.m.add(m); return m; };
   const x0 = 1233, x1 = 1568, yy = 265.3;
@@ -739,7 +742,7 @@ function partial(pts, k) { // 선을 k(0..1)만큼만
 // 콜아웃: [시작, 끝, 기준점, 번호(자동), 제목, 설명, 기기]. 라벨은 기기·팝아웃 바깥의 빈 배경에만, 방향은 한 번 정하면 고정
 const CALL = [
   [4.8, 5.95, () => pBlue.m.getWorldPosition(V()), '', '가족 고르기', '건넬 사람의 색을 눌러요', PA],
-  [7.85, 9.55, () => popCorners(pMsg)[0], '', '한마디 담기', '“아빠, 출근길에 들어봐요”', PA],
+  [7.85, 9.55, () => popCorners(pMsg)[1], '', '한마디 담기', '“아빠, 출근길에 들어봐요”', PA],
   [13.95, 16.45, () => carOrb.localToWorld(V(.75, .55, 0)), '', '탑승 인식', '누가 탔는지 차가 알아봐요', CAR, { gap: 120 }],
   [17.0, 19.5, () => popCorners(pNP)[1], '', '지금 재생 중', '가족이 건넨 노래가 흘러요', CAR],
   [17.65, 18.95, () => pLike.m.getWorldPosition(V()), '', '담기', '마음에 든 노래를 담아요', CAR, { side: 'right' }],

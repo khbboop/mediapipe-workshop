@@ -64,7 +64,7 @@ const SEQN = 90, SEQ_T0 = 3.95, seqImgs = [];
 TEX.SEQ = new THREE.Texture(); TEX.SEQ.colorSpace = THREE.SRGBColorSpace; TEX.SEQ.minFilter = THREE.LinearFilter; TEX.SEQ.generateMipmaps = false;
 const seqReady = Promise.all([...Array(SEQN)].map((_, i) => new Promise(res => { const im = new Image(); im.onload = () => im.decode().then(res, res); im.src = `ui/tiles/f${String(i).padStart(3, '0')}.jpg`; seqImgs[i] = im; })));
 let seqCur = -1;
-function updSeq(t) { const i = clamp(5 + Math.floor((t - SEQ_T0) * SLOW * 30), 5, SEQN - 1); /* 앞 5프레임(심볼→글자 튐) 생략: 실제 앱 순서 그대로 글자 → 심볼 */ if (i !== seqCur) { seqCur = i; TEX.SEQ.image = seqImgs[i]; TEX.SEQ.needsUpdate = true; } }
+function updSeq(t) { const i = clamp(5 + Math.floor(Math.max(0, t - SEQ_T0 - .25) * SLOW * 30), 5, SEQN - 1);  /* 공 모양으로 잠시 머문 뒤 점으로 */ /* 앞 5프레임(심볼→글자 튐) 생략: 실제 앱 순서 그대로 글자 → 심볼 */ if (i !== seqCur) { seqCur = i; TEX.SEQ.image = seqImgs[i]; TEX.SEQ.needsUpdate = true; } }
 const texReady = Promise.all(TEX_NAMES.map(n => new Promise(res => loader.load(`ui/${n}.png`, tx => {
   tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = maxAniso; tx.minFilter = THREE.LinearMipmapLinearFilter;
   TEX[n] = tx; res();
@@ -257,7 +257,7 @@ function updDevice(dev, tD) {
   dev.scr.visible = dev.op > 0;
   for (const P of dev.pops) {
     const t = P.o.ins ? SI : tD;   // 삽입 장면의 조각은 삽입 구간 시계로 움직임
-    const o = P.o, kin = back(lin(t, o.t0, o.t0 + (o.inDur || .5))), kout = eio(lin(t, o.t1, o.t1 + (o.outDur || .4)));
+    const o = P.o, kin = (o.soft ? eio : back)(lin(t, o.t0, o.t0 + (o.inDur || .5))), kout = eio(lin(t, o.t1, o.t1 + (o.outDur || .4)));
     let k = kin * (1 - kout);
     // 팝 위에서도 같은 텍스처 순서를 따른다 (o.seq가 있으면 그것)
     const [pa, pb, pk] = seqAt(o.seq || dev.seq, t);
@@ -400,8 +400,8 @@ const pOrbC = pop(CAR, 720, 75, 160, 160, { t0: 13.8, t1: 16.55, lift: .9, rad: 
 const names = { 성훈: [814, 14.15], 민서: [673, 14.6], 정은: [744, 15.05], 민호: [885, 15.5] };
 const pNP = pop(CAR, 1216, 11, 371, 378, { seq: [[0, 'car_map']], t0: 16.8, t1: 19.95, lift: 1.1, rad: 16, scale: 1.04 });
 // 플레이리스트 합치기 (삽입 장면, 시계 = SI): 커버 카드와 곡 목록 카드가 튀어나오고, 그 안에서 탑승한 가족의 노래가 한 곡씩 채워짐
-pop(CAR, 893.3, 11.1, 266.7, 377.8, { ins: true, t0: .62, t1: 2.35, lift: .55, rad: 14, scale: 1.02, out: 0, hole: 0xFFFFFF, clean: true, noShadow: true, seq: TRIPSEQ });
-const pTripList = pop(CAR, 1168.9, 11.1, 417.8, 377.8, { ins: true, t0: .75, t1: 2.4, lift: .9, rad: 14, scale: 1.03, out: 0, hole: 0xFFFFFF, clean: true, noShadow: true, seq: TRIPSEQ });
+pop(CAR, 893.3, 11.1, 266.7, 377.8, { ins: true, soft: true, inDur: .85, outDur: .7, t0: .55, t1: 2.25, lift: .55, rad: 14, scale: 1.02, out: 0, bob: .04, hole: 0xFFFFFF, clean: true, noShadow: true, seq: TRIPSEQ });
+const pTripList = pop(CAR, 1168.9, 11.1, 417.8, 377.8, { ins: true, soft: true, inDur: .85, outDur: .7, t0: .68, t1: 2.3, lift: .9, rad: 14, scale: 1.03, out: 0, bob: .04, hole: 0xFFFFFF, clean: true, noShadow: true, seq: TRIPSEQ });
 const NPB = (() => { // 재생바: 카드 좌표(1600×400 기준) → 카드 로컬
   const L = X => (X - 1401.5) * .01, Y = y => -(y - 200) * .01, mk = (g, c, z) => { const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: c, transparent: true, depthWrite: false })); m.position.z = z; m.renderOrder = 3; pNP.m.add(m); return m; };
   const x0 = 1233, x1 = 1568, yy = 265.3;
@@ -653,12 +653,12 @@ function update(t) {
 
   // 오브
   orbMat.uniforms.uT.value = t * SLOW; orbMat.uniforms.uRot.value.fromArray(tumbleAt(t));
-  if (t < 4.3) { // 인트로: 바닥에서 튀어나옴 → 폰 화면 속으로
+  if (t < 4.55) { // 인트로: 바닥에서 튀어나옴 → 폰 화면 속으로
     const kin = back(lin(t, .7, 1.4)), kfly = eio(lin(t, 3.2, 4.0));
-    const a = V(0, 3.2 + 2.2 * eo(lin(t, .7, 2.4)), 5.5), b = V(0, 5.1, .3);
+    const a = V(0, 3.2 + 2.2 * eo(lin(t, .7, 2.4)), 5.5), b = V(0, 4.97, .3);
     orb.position.lerpVectors(a, b, kfly); orb.position.y += Math.sin(t * 2.4) * .15 * (1 - kfly);
-    orb.scale.setScalar(Math.max(.001, kin * mix(1.45, 1.1, kfly) * (1 + .06 * Math.sin(t * 8.53))));
-    orbMat.uniforms.uOp.value = 1 - eio(lin(t, 3.75, 4.25)); orb.visible = true;
+    orb.scale.setScalar(Math.max(.001, kin * mix(1.45, 1.38, kfly) * (1 + .05 * Math.sin(t * 8.53) * (1 - kfly))));  // 화면 속 공과 같은 크기로 겹침
+    orbMat.uniforms.uOp.value = 1 - eio(lin(t, 3.95, 4.5)); orb.visible = true;
   } else if (t > 26.2) { // 엔딩: 모여든 타일들 속에서 구가 서서히 차오름
     const kin = eio(lin(t, 26.5, 27.35));   // 점 공 위로 같은 크기의 구가 서서히 겹쳐 차오름   // 점들이 스며드는 만큼 천천히 차오름
     orb.position.copy(ORB_END); orb.position.y += Math.sin(t * 1.6) * .06;
@@ -744,7 +744,7 @@ const CALL = [
   [17.0, 19.5, () => popCorners(pNP)[1], '', '지금 재생 중', '가족이 건넨 노래가 흘러요', CAR],
   [17.65, 18.95, () => pLike.m.getWorldPosition(V()), '', '담기', '마음에 든 노래를 담아요', CAR, { side: 'right' }],
   [18.45, 19.5, () => pLeave.m.getWorldPosition(V()), '', '이 자리에 노래 남기기', '지금 이 장소에 노래가 남아요', CAR, { side: 'right' }],
-  [.95, 2.45, () => popCorners(pTripList)[1], '', '탑승자 플레이리스트', '탑승한 가족 4명의 노래가 하나로 섞여요', CAR, { ins: true }],
+  [.95, 2.95, () => popCorners(pTripList)[1], '', '탑승자 플레이리스트', '탑승한 가족 4명의 노래가 하나로 섞여요', CAR, { ins: true, side: 'top', gap: 120 }],
   [21.05, 22.25, () => devW(PB, 178, 200, 1.2), '', '남긴 자리', '노래가 남은 곳을 지도에서', PB],
   [22.2, 23.4, () => devW(PB, 75, 398, 2.1), '', '플레이리스트', '차에서 나올 노래를 골라요', PB],
 ];
@@ -891,8 +891,8 @@ function hud(t) {
       logoPaths.forEach((p, i) => {
         const kk = eio(lin(k, i * .07, i * .07 + .5));
         if (kk <= 0) return;
-        const wp = lin(t, 29.0, 30.1), u = (LOGO[i][0] - 138) / 818, c = -.2 + 1.4 * Math.pow(eio(wp), 1.35), g = (u - c) / (u < c ? .2 : .11);  // 한 번만: 뒤 글자로 갈수록 빨라졌다가 마지막에 부드럽게 감속, 지나간 글자는 천천히 내려앉음
-        const wav = t > 29 && wp < 1 ? -30 * Math.exp(-g * g) * lin(t, 29, 29.25) : 0;
+        const wp = lin(t, 28.95, 30.35), sw = wp * wp * wp * (wp * (wp * 6 - 15) + 10), u = (LOGO[i][0] - 138) / 818, c = -.25 + 1.5 * sw, g = (u - c) / (u < c ? .2 : .11);  // 천천히 출발 → 가운데 빠르게 → 천천히 도착  // 한 번만: 뒤 글자로 갈수록 빨라졌다가 마지막에 부드럽게 감속, 지나간 글자는 천천히 내려앉음
+        const wav = wp > 0 && wp < 1 ? -30 * Math.exp(-g * g) * eio(lin(wp, 0, .15)) * (1 - eio(lin(wp, .85, 1))) : 0;
         ctx.save(); ctx.translate(0, wav + 2.5 * Math.sin(6.283 * (t / 5.3 + i * .37)));
         ctx.setLineDash([logoLen[i] * kk, logoLen[i] * 2]); ctx.stroke(p); ctx.restore();
       });

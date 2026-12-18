@@ -26,7 +26,7 @@ import { ORB_FS, orbTumble } from './orb.js';
 const W = 1920, H = 1080, FPS = 30, DUR = 32, SLOW = 1.25;
 const BEAT = 60 / 128, BAR = BEAT * 4;
 const INS = 16.45, INS_U = 16.077, INSD = 2.8; let SI = -99;  // 삽입 장면 (장면 시간 16.45에서 2.8초)
-const TRIPSEQ = [[0, 'car_k5'], [.5, 'trip_load', .4], [2.25, 'trip_full', .3]];
+const TRIPSEQ = [[0, 'car_k5'], [.5, 'trip_full', .45]];
 const INK = '#2B2433', PAPER = '#EAEFF6';
 const FAM = { pink: '#FF377A', blue: '#3F6BFF', yellow: '#FFE54A', purple: '#9B4AEF' };
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
@@ -301,7 +301,7 @@ function updDevice(dev, tD) {
     P.sock.material.opacity = (o.hole != null ? clamp(k * 8) : .55 * clamp(k * 2)) * (o.alpha ?? 1); P.sl.material.opacity = (o.hole != null ? .16 : .3) * clamp(k * 2);
     P.sock.visible = k > .002; P.sl.visible = !o.clean;
     P.face.uniforms.spin.value = o.spin ? (t - o.t0) * o.spin * (o.circle ? 1 : 0) : 0;
-    P.face.uniforms.op.value = clamp(k * 3) * (o.alpha ?? 1);
+    P.face.uniforms.op.value = clamp(k * (o.solid ? 40 : 3)) * (o.alpha ?? 1);
     P.m.visible = k > .002 && !o.ghost;
     P.sh.position.set(P.base.x + off.x + .05 * lift, P.base.y + off.y - .1 * lift - .05, P.base.z + .012);
     P.sh.material.uniforms.op.value = clamp(k) * .3 * (o.alpha ?? 1);
@@ -402,9 +402,9 @@ const pOrbC = pop(CAR, 720, 75, 160, 160, { t0: 13.8, t1: 16.1, outDur: .3, lift
 const names = { 성훈: [814, 14.15], 민서: [673, 14.6], 정은: [744, 15.05], 민호: [885, 15.5] };
 const pNP = pop(CAR, 1216, 11, 371, 378, { seq: [[0, 'car_map']], t0: 16.8, t1: 19.95, lift: 1.1, rad: 16, scale: 1.04 });
 // 플레이리스트 합치기 (삽입 장면, 시계 = SI): 커버 카드와 곡 목록 카드가 튀어나오고, 그 안에서 탑승한 가족의 노래가 한 곡씩 채워짐
-pop(CAR, 893.3, 11.1, 266.7, 377.8, { ins: true, soft: true, inDur: .85, outDur: .7, t0: .55, t1: 2.25, lift: .55, rad: 14, scale: 1.02, out: 0, bob: .04, socket: false, noShadow: true, seq: [[0, 'trip_load'], [1.95, 'trip_full', .35]] });  // 커버: 가족 색 → 완성된 커버
-const pTripList = pop(CAR, 1168.9, 11.1, 417.8, 377.8, { ins: true, soft: true, inDur: .85, outDur: .7, t0: .68, t1: 2.3, lift: .9, rad: 14, scale: 1.03, out: 0, bob: .04, hole: 0xFFFFFF, clean: true, pad: 0, noShadow: true, seq: [[0, 'trip_full']],
-  rows: { top: 50, h: 51.2, t0: .85, dt: .2 } });  // 곡 목록: 탑승한 가족의 노래가 한 줄씩 채워짐
+const tripPop = { ins: true, soft: true, solid: true, inDur: .8, outDur: .8, t0: .6, t1: 2.1, lift: .75, rad: 14, scale: 1.03, out: 0, bob: .03, hole: 0xFFFFFF, clean: true, pad: 0, noShadow: true, seq: [[0, 'trip_full']] };
+pop(CAR, 893.3, 11.1, 266.7, 377.8, { ...tripPop });                         // 커버 카드
+const pTripList = pop(CAR, 1168.9, 11.1, 417.8, 377.8, { ...tripPop });  // 곡 목록 카드 — 두 카드가 함께 떠올랐다 함께 들어감
 const NPB = (() => { // 재생바: 카드 좌표(1600×400 기준) → 카드 로컬
   const L = X => (X - 1401.5) * .01, Y = y => -(y - 200) * .01, mk = (g, c, z) => { const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: c, transparent: true, depthWrite: false })); m.position.z = z; m.renderOrder = 3; pNP.m.add(m); return m; };
   const x0 = 1233, x1 = 1568, yy = 265.3;
@@ -603,7 +603,7 @@ function camAt(t) {
     P0.lerp(cp, wPl); Q0.lerp(ct, wPl);
   }
   if (SI > 0 && SI < INSD) { // 플레이리스트 합치기: 오른쪽 카드 쪽으로 살짝 다가갔다가 돌아옴
-    const ph = Math.sin(Math.PI * eio(SI / INSD)); P0.add(V(2.6 * ph, -.15 * ph, -3.6 * ph)); Q0.add(V(2.8 * ph, -.1 * ph, 0));
+    const ph = Math.sin(Math.PI * eio(SI / INSD)); P0.add(V(1.4 * ph, -.1 * ph, -1.5 * ph)); Q0.add(V(1.4 * ph, -.1 * ph, 0));
   }
   cam.position.copy(P0);
   const rr = r * (1 - wPl);

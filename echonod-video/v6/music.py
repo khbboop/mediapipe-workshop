@@ -15,7 +15,7 @@ SR = 44100
 BPM = 128 / 1.25
 BEAT = 60 / BPM
 BAR = BEAT * 4
-DUR = 40.0
+DUR = 43.5
 N = int(SR * DUR)
 rng = np.random.default_rng(11)
 dry = np.zeros((N, 2)); wet = np.zeros((N, 2)); echo = np.zeros((N, 2))
@@ -102,8 +102,8 @@ for b in range(NB):
     if b >= 2 and b < 15:
         add(dry, sub(BASS[c], BAR * .95), t0, .32 if beat_on else .18)
 # 엔딩 화음 (영상 약 33초 = 구가 차오르는 순간)
-add(wet, pad([53, 60, 64, 67, 72, 76], 7.5), 32.6, 1.0)
-for i, n in enumerate([84, 88, 91, 96]): add(echo, bell(n, 3.0), 33.0 + i * .18, .14, (-.5, .5)[i % 2])
+add(wet, pad([53, 60, 64, 67, 72, 76], 7.5), 36.1, 1.0)
+for i, n in enumerate([84, 88, 91, 96]): add(echo, bell(n, 3.0), 36.5 + i * .18, .14, (-.5, .5)[i % 2])
 
 # ---------- 공간 ----------
 # 핑퐁 딜레이 (점8분, 피드백) + 긴 리버브

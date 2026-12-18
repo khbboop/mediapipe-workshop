@@ -25,6 +25,8 @@ import { ORB_FS, orbTumble } from './orb.js';
 // SLOW: 장면 시간을 1.25배로 늘려 재생 (영상 40초). 장면 타이밍은 그대로 32초 기준으로 적는다
 const W = 1920, H = 1080, FPS = 30, DUR = 32, SLOW = 1.25;
 const BEAT = 60 / 128, BAR = BEAT * 4;
+const INS = 16.45, INS_U = 16.077, INSD = 2.8; let SI = -99;  // 삽입 장면 (장면 시간 16.45에서 2.8초)
+const TRIPSEQ = [[0, 'car_k5'], [.5, 'trip_load', .4], [.85, 'trip_3', .06], [1.1, 'trip_4', .06], [1.35, 'trip_6', .06], [1.6, 'trip_8', .06], [1.85, 'trip_11', .06], [2.15, 'trip_done', .2]];
 const INK = '#2B2433', PAPER = '#EAEFF6';
 const FAM = { pink: '#FF377A', blue: '#3F6BFF', yellow: '#FFE54A', purple: '#9B4AEF' };
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
@@ -52,7 +54,7 @@ const ctx = out.getContext('2d');
 
 // ───────────────────────── 텍스처 ─────────────────────────
 const TEX_NAMES = ['app_home', 'app_cloud', 'app_sheet0', 'app_sheet0b', 'app_sheet1', 'app_sheet2', 'app_toast', 'app_pl', 'app_pl_card', 'app_lib', 'app_cloud_empty', 'app_after',
-  'car_logo', 'car_k0', 'car_k1', 'car_k2', 'car_k3', 'car_k4', 'car_k5', 'car_map', 'car_like0', 'car_like1', 'car_like2',
+  'trip_load', 'trip_3', 'trip_4', 'trip_6', 'trip_8', 'trip_11', 'trip_done', 'car_logo', 'car_k0', 'car_k1', 'car_k2', 'car_k3', 'car_k4', 'car_k5', 'car_map', 'car_like0', 'car_like1', 'car_like2',
   'car_pin0', 'car_pin1', 'car_pin2', 'car_ring'];
 const TEX = {};
 const loader = new THREE.TextureLoader();
@@ -245,13 +247,16 @@ function pop(dev, x, y, w, h, o = {}) {
   dev.pops.push(P); return P;
 }
 const tM4 = new THREE.Matrix4(), tQ1 = new THREE.Quaternion(), tQ2 = new THREE.Quaternion(), tE = new THREE.Euler(), UPV = new THREE.Vector3(0, 1, 0);
-function updDevice(dev, t) {
+function updDevice(dev, tD) {
   dev.g.updateMatrixWorld(true);
-  const [a, b, k] = seqAt(dev.seq, t);
+  let [a, b, k] = seqAt(dev.seq, tD);
+  // 플레이리스트 합치기 장면(삽입 구간): 차 화면이 실제 '탑승자 플레이리스트' 화면으로 바뀜
+  if (dev === CAR && SI >= 0 && tD < 16.75) [a, b, k] = SI < INSD ? seqAt(TRIPSEQ, SI) : ['trip_done', 'car_map', eio(lin(tD, 16.5, 16.75))];
   setTex(dev.scr.material, a, b, k);
   dev.scr.material.uniforms.op.value = dev.op;
   dev.scr.visible = dev.op > 0;
   for (const P of dev.pops) {
+    const t = P.o.ins ? SI : tD;   // 삽입 장면의 조각은 삽입 구간 시계로 움직임
     const o = P.o, kin = back(lin(t, o.t0, o.t0 + (o.inDur || .5))), kout = eio(lin(t, o.t1, o.t1 + (o.outDur || .4)));
     let k = kin * (1 - kout);
     // 팝 위에서도 같은 텍스처 순서를 따른다 (o.seq가 있으면 그것)
@@ -394,6 +399,9 @@ const pSend = pop(PA, 19, 711.5, 332, 49, { hole: 0xFFFFFF, clean: true, noShado
 const pOrbC = pop(CAR, 720, 75, 160, 160, { t0: 13.8, t1: 16.55, lift: .9, rad: 80, ghost: true });
 const names = { 성훈: [814, 14.15], 민서: [673, 14.6], 정은: [744, 15.05], 민호: [885, 15.5] };
 const pNP = pop(CAR, 1216, 11, 371, 378, { seq: [[0, 'car_map']], t0: 16.8, t1: 19.95, lift: 1.1, rad: 16, scale: 1.04 });
+// 플레이리스트 합치기 (삽입 장면, 시계 = SI): 커버 카드와 곡 목록 카드가 튀어나오고, 그 안에서 탑승한 가족의 노래가 한 곡씩 채워짐
+pop(CAR, 893.3, 11.1, 266.7, 377.8, { ins: true, t0: .62, t1: 2.35, lift: .55, rad: 14, scale: 1.02, out: 0, hole: 0xFFFFFF, clean: true, noShadow: true, seq: TRIPSEQ });
+const pTripList = pop(CAR, 1168.9, 11.1, 417.8, 377.8, { ins: true, t0: .75, t1: 2.4, lift: .9, rad: 14, scale: 1.03, out: 0, hole: 0xFFFFFF, clean: true, noShadow: true, seq: TRIPSEQ });
 const NPB = (() => { // 재생바: 카드 좌표(1600×400 기준) → 카드 로컬
   const L = X => (X - 1401.5) * .01, Y = y => -(y - 200) * .01, mk = (g, c, z) => { const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: c, transparent: true, depthWrite: false })); m.position.z = z; m.renderOrder = 3; pNP.m.add(m); return m; };
   const x0 = 1233, x1 = 1568, yy = 265.3;
@@ -591,6 +599,9 @@ function camAt(t) {
     const cp = avg(-.18, -.05).add(V(-1.4, 1.7, 4.8)), ct = avg(-.04, .1);
     P0.lerp(cp, wPl); Q0.lerp(ct, wPl);
   }
+  if (SI > 0 && SI < INSD) { // 플레이리스트 합치기: 오른쪽 카드 쪽으로 살짝 다가갔다가 돌아옴
+    const ph = Math.sin(Math.PI * eio(SI / INSD)); P0.add(V(2.6 * ph, -.15 * ph, -3.6 * ph)); Q0.add(V(2.8 * ph, -.1 * ph, 0));
+  }
   cam.position.copy(P0);
   const rr = r * (1 - wPl);
   cam.up.set(Math.sin(rr), Math.cos(rr), 0);
@@ -611,10 +622,10 @@ function focusAt(t) {
   if (t < 25) return V(66, 0, 1);
   const k = eio(lin(t, 25, 26.5)); return V(66, 0, mix(1, ORB_END.z, k));
 }
-function updRings(t) {
-  const n = Math.floor(t / RP);
+function updRings(t0) {
+  const t = t0 + clamp(SI, 0, INSD), n = Math.floor(t / RP);   // 삽입 구간에도 울림은 계속 퍼짐
   rings.forEach((l, k) => {
-    const ts = (n - k) * RP, age = t - ts, c = focusAt(ts);
+    const ts = (n - k) * RP, age = t - ts, c = focusAt(ts - clamp(ts - INS, 0, INSD));
     const r = .5 + age * 4.2, a = clamp(1 - age / (RP * RINGN)) * lin(t, .3, 1.2);
     l.position.set(c.x, .015, c.z); l.scale.setScalar(r);
     l.geometry.instanceCount = 128; l.visible = ts >= 0 && a > 0; l.material.opacity = .35 * a * a;
@@ -657,7 +668,7 @@ function update(t) {
   } else orb.visible = false;
   orb.quaternion.copy(cam.quaternion); // 항상 카메라를 향함 (구는 셰이더 안에서 3D로 굴러감)
   // 차 탑승 구
-  const kc = back(lin(t, 13.8, 14.3)) * (1 - eio(lin(t, 16.5, 16.9)));
+  const kc = back(lin(t, 13.8, 14.3)) * (1 - eio(lin(t, 16.5, 16.9))) * (SI < -50 ? 1 : 1 - eio(lin(SI, 0, .45)));
   carOrb.visible = kc > .002;
   if (carOrb.visible) {
     const st = carOrbState(t);
@@ -729,14 +740,15 @@ function partial(pts, k) { // 선을 k(0..1)만큼만
 const CALL = [
   [4.8, 5.95, () => pBlue.m.getWorldPosition(V()), '', '가족 고르기', '건넬 사람의 색을 눌러요', PA],
   [7.85, 9.55, () => popCorners(pMsg)[0], '', '한마디 담기', '“아빠, 출근길에 들어봐요”', PA],
-  [13.95, 17.0, () => carOrb.localToWorld(V(.75, .55, 0)), '', '탑승 인식', '누가 탔는지 차가 알아봐요', CAR, { gap: 120 }],
+  [13.95, 16.45, () => carOrb.localToWorld(V(.75, .55, 0)), '', '탑승 인식', '누가 탔는지 차가 알아봐요', CAR, { gap: 120 }],
   [17.0, 19.5, () => popCorners(pNP)[1], '', '지금 재생 중', '가족이 건넨 노래가 흘러요', CAR],
   [17.65, 18.95, () => pLike.m.getWorldPosition(V()), '', '담기', '마음에 든 노래를 담아요', CAR, { side: 'right' }],
   [18.45, 19.5, () => pLeave.m.getWorldPosition(V()), '', '이 자리에 노래 남기기', '지금 이 장소에 노래가 남아요', CAR, { side: 'right' }],
+  [.95, 2.45, () => popCorners(pTripList)[1], '', '탑승자 플레이리스트', '탑승한 가족 4명의 노래가 하나로 섞여요', CAR, { ins: true }],
   [21.05, 22.25, () => devW(PB, 178, 200, 1.2), '', '남긴 자리', '노래가 남은 곳을 지도에서', PB],
   [22.2, 23.4, () => devW(PB, 75, 398, 2.1), '', '플레이리스트', '차에서 나올 노래를 골라요', PB],
 ];
-CALL.sort((a, b) => a[0] - b[0]).forEach((c, i) => { c[3] = String(i + 1).padStart(2, '0'); });
+CALL.sort((a, b) => (a[7]?.ins ? INS + a[0] : a[0]) - (b[7]?.ins ? INS + b[0] : b[0])).forEach((c, i) => { c[3] = String(i + 1).padStart(2, '0'); });
 const CW = 340;
 function devBox(dev) {
   const pts = [[0, 0], [dev.SW, 0], [dev.SW, dev.SH], [0, dev.SH]].map(([x, y]) => proj(devW(dev, x, y, 0)));
@@ -751,7 +763,7 @@ function planCallouts() {
     // 콜아웃이 떠 있는 동안 여러 시점에서 빈 공간을 재고, 가장 여유가 적은 순간에도 넉넉한 쪽으로 고정
     const best = { right: 9, left: 9, top: 9, bottom: 9 };
     for (const f of [.15, .5, .85]) {
-      update(mix(c[0], c[1], f)); scene.updateMatrixWorld(true);
+      if (c[7]?.ins) { SI = mix(c[0], c[1], f); update(INS); } else { SI = -99; update(mix(c[0], c[1], f)); } scene.updateMatrixWorld(true);
       const bb = devBox(c[6]);
       const gp = c[7]?.gap || 0, sc = { right: (W - 80 - (bb[2] + 70 + gp)) / CW, left: (bb[0] - 70 - gp - 80) / CW, top: (bb[1] - 52 - gp - 140) / 90, bottom: (H - 210 - (bb[3] + 80)) / 90 };
       for (const k in sc) best[k] = Math.min(best[k], sc[k]);
@@ -762,8 +774,8 @@ function planCallouts() {
 }
 const CHAP = [
   [3.75, 11.25, '01', '건넨다', '가족을 고르고, 노래에 한마디를 담아 건네요'],
-  [11.25, 16.6, '02', '함께 탄다', '차가 탑승한 가족을 알아보고, 건넨 노래를 틀어요'],
-  [16.6, 20.625, '03', '남긴다', '담기, 그리고 이 자리에 노래 남기기'],
+  [11.25, 16.8, '02', '함께 탄다', '차가 탑승한 가족을 알아보고, 모두의 노래를 하나로 섞어요'],
+  [16.8, 20.625, '03', '남긴다', '담기, 그리고 이 자리에 노래 남기기'],
   [20.625, 26.0, '04', '쌓인다', '남긴 자리와 우리 가족의 노래가 모여요'],
 ];
 const logoPaths = LOGO.map(([x, d]) => new Path2D(d));
@@ -827,8 +839,8 @@ function hud(t) {
   }
   // 콜아웃
   for (const c of CALL) {
-    const [t0, t1, at, n, ti, sub, dev] = c;
-    const k = lin(t, t0, t0 + .45), ko = lin(t, t1 - .25, t1);
+    const [t0, t1, at, n, ti, sub, dev] = c, tc = c[7]?.ins ? SI : t;
+    const k = lin(tc, t0, t0 + .45), ko = lin(tc, t1 - .25, t1);
     if (k <= 0 || ko >= 1) continue;
     const p = proj(at()), a = 1 - ko, bb = devBox(dev), side = c.side;
     ctx.font = F(600, 28); const tw0 = Math.max(ctx.measureText(ti).width, (ctx.font = F(400, 18), ctx.measureText(sub).width)) + 8;
@@ -838,19 +850,19 @@ function hud(t) {
     else r = [clamp(p[0] - tw0 / 2, 80, W - 80 - tw0), clamp(side === 'top' ? bb[1] - 52 - (c[7]?.gap || 0) : bb[3] + 80 + (c[7]?.gap || 0), 140, H - 210)];
     const left = side === 'left', q = vert ? [p[0], r[1]] : [r[0] + (left ? 40 : -40), r[1]];
     ctx.globalAlpha = a; ctx.beginPath(); ctx.arc(p[0], p[1], 5 * eo(k), 0, 7); ctx.fillStyle = INK; ctx.fill();
-    ctx.beginPath(); ctx.arc(p[0], p[1], 5 + 18 * lin(t, t0, t0 + .6), 0, 7); ctx.strokeStyle = INK; ctx.lineWidth = 1; ctx.globalAlpha = a * (1 - lin(t, t0, t0 + .6)); ctx.stroke(); ctx.globalAlpha = 1;
+    ctx.beginPath(); ctx.arc(p[0], p[1], 5 + 18 * lin(tc, t0, t0 + .6), 0, 7); ctx.strokeStyle = INK; ctx.lineWidth = 1; ctx.globalAlpha = a * (1 - lin(tc, t0, t0 + .6)); ctx.stroke(); ctx.globalAlpha = 1;
     ctx.font = F(600, 28); const tw = Math.max(ctx.measureText(ti).width, (ctx.font = F(400, 18), ctx.measureText(sub).width)) + 8;
     const r2 = vert ? [r[0] + tw, r[1]] : [r[0] + (left ? -tw : tw), r[1]];
     const x0 = side === 'top' ? r[0] : r[0];
     line(partial([[p[0], p[1]], q, vert ? (q[0] - r[0] < r2[0] - q[0] ? r2 : [r[0], r[1]]) : r, r2].filter((v, i, arr) => i === 0 || v[0] !== arr[i - 1][0] || v[1] !== arr[i - 1][1]), eio(k)), { a: a * .9, w: 1.5 });
-    const tk = lin(t, t0 + .25, t0 + .65), al = left ? 'right' : 'left', tx = left ? r[0] - 4 : x0 + 4;
+    const tk = lin(tc, t0 + .25, t0 + .65), al = left ? 'right' : 'left', tx = left ? r[0] - 4 : x0 + 4;
     const fa = eo(tk), dy = (1 - fa) * 14; ctx.save(); ctx.translate(0, dy);   // 통째로 부드럽게 떠오름
     { const px = left ? r[0] - tw - 14 : x0 - 10, pw = tw + 24, py = r[1] - 62, ph = sub ? 100 : 70;   // 배경선 가림 판
       ctx.save(); ctx.globalAlpha = a * .92 * fa; ctx.fillStyle = PAPER; ctx.shadowColor = PAPER; ctx.shadowBlur = 18;
       ctx.beginPath(); ctx.roundRect(px, py, pw, r[1] - 3 - py, 10); ctx.roundRect(px, r[1] + 3, pw, py + ph - r[1] - 3, 10); ctx.fill(); ctx.restore(); }
     txt(`FIG. ${n}`, tx, r[1] - 40, { w: 600, size: 15, a: a * .55 * fa, align: al });
     txt(ti, tx, r[1] - 10, { w: 600, size: 28, a: a * fa, align: al });
-    if (sub) txt(sub, tx, r[1] + 26 + dy * .6, { w: 400, size: 18, a: a * .7 * eo(lin(t, t0 + .38, t0 + .8)), align: al });
+    if (sub) txt(sub, tx, r[1] + 26 + dy * .6, { w: 400, size: 18, a: a * .7 * eo(lin(tc, t0 + .38, t0 + .8)), align: al });
     ctx.restore();
   }
   // 탭 커서 (스케치 링 + 파문)
@@ -913,8 +925,15 @@ function dim(a, b, label, k) { // 치수선
 const ss = (a, b, x) => { const k = clamp((x - a) / (b - a)); return k * k * (3 - 2 * k); };
 const warpT = (u) => u - WARP * ss(4.4, 6.3, u) + WARP * ss(10.0, 13.1, u) + .4 * ss(13.3, 16.6, u) - .6 * ss(19.55, 21.0, u) - .55 * ss(21.0, 22.1, u) - .5 * ss(22.1, 23.2, u) + .65 * ss(24.4, 26.0, u); // 03→04 지도 전환·남긴 자리를 천천히 (끝의 로고 정지 시간을 그만큼 줄임)
 const WARP = .75;
+// 삽입: 탑승 확인 직후 원래 시간을 잠시 멈추고, 그 사이에 '탑승자 플레이리스트 합치기' 장면을 넣음
+function timeAt(f) {
+  const U = f / FPS / SLOW; SI = U - INS_U;
+  if (U < INS_U) return warpT(U);
+  if (U < INS_U + INSD) return warpT(INS_U);
+  return warpT(U - INSD);
+}
 function renderFrame(f) {
-  const t = warpT(f / FPS / SLOW);
+  const t = timeAt(f);
   update(t);
   scene.updateMatrixWorld(true);
   if (t > XA && t < XB) { // 차 지도 → 폰 B 지도: 두 화면을 겹쳐 디졸브
@@ -928,7 +947,7 @@ function renderFrame(f) {
   { const wo = eio(lin(t, 30.55, 31.3)); if (wo > 0) { ctx.globalAlpha = wo; ctx.fillStyle = '#FFFFFF'; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; } } // 화이트 아웃
 }
 window.renderFrame = renderFrame;
-window.ready = Promise.all([texReady, seqReady, document.fonts.load('400 20px P'), document.fonts.load('500 20px P'), document.fonts.load('600 20px P')]).then(() => { planCallouts(); renderFrame(0); return true; });
+window.ready = Promise.all([texReady, seqReady, document.fonts.load('400 20px P'), document.fonts.load('500 20px P'), document.fonts.load('600 20px P')]).then(() => { planCallouts(); SI = -99; renderFrame(0); return true; });
 if (!location.search.includes('render')) {
   window.ready.then(() => { const t0 = performance.now(); (function loop() { renderFrame(Math.floor((performance.now() - t0) / 1000 * FPS) % Math.round(DUR * SLOW * FPS)); requestAnimationFrame(loop); })(); });
 }
